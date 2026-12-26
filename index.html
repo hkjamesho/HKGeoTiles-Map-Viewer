@@ -4,12 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HK GeoTiles — CSDI WFS Map Viewer</title>
+<script>
+  try{document.documentElement.dataset.theme=localStorage.getItem('hkgeotiles-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');}catch(e){document.documentElement.dataset.theme='light';}
+</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10/ol.css">
 <style>
   :root{
     --text:#2C2C2B; --secondary:#7D7A75; --canvas:#FFFFFF; --soft:#F9F8F7;
     --surface:#F0EFED; --border:#E6E5E3; --accent:#2783DE; --seal:#BD171C;
-    --panel-width:304px;
+    --panel-width:304px; color-scheme:light;
+  }
+  html[data-theme="dark"]{
+    --text:#F2F1EE; --secondary:#A7A39B; --canvas:#171816; --soft:#101110;
+    --surface:#252724; --border:#373A36; --accent:#66A9F0; --seal:#D84A4D; color-scheme:dark;
   }
   *{box-sizing:border-box}
   [hidden]{display:none !important}
@@ -23,6 +30,12 @@
   .brand-copy{display:flex;align-items:baseline;gap:14px;min-width:0}
   header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:0;white-space:nowrap}
   header p{margin:0;font-size:13px;color:var(--secondary);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .brand-copy{flex:1}
+  .theme-chip{display:flex;align-items:center;gap:1px;padding:3px;border:1px solid var(--border);border-radius:99px;background:var(--soft);flex:0 0 auto}
+  .theme-chip button{border:0;background:transparent;color:var(--secondary);height:28px;border-radius:99px;padding:0 9px;cursor:pointer;display:flex;align-items:center;gap:5px;font:600 11px/1 system-ui,sans-serif}
+  .theme-chip button[aria-pressed="true"]{background:var(--canvas);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .theme-chip .theme-icon{font-size:14px;line-height:1}
+  .theme-chip button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   #main{display:flex;flex:1;min-height:0;position:relative}
   #panel{
     width:var(--panel-width);flex:0 0 auto;overflow-y:auto;background:var(--soft);
@@ -61,7 +74,7 @@
   .csdi-tab:focus-visible,.csdi-btn:focus-visible,.mobile-layer-tabs button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   .csdi-select{width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--canvas);font:inherit}
   .csdi-search{display:flex;gap:6px}
-  .csdi-search input{width:100%;min-width:0;border:1px solid var(--border);border-radius:6px;padding:8px;font:inherit;background:white}
+  .csdi-search input,.bookmark-name{width:100%;min-width:0;border:1px solid var(--border);border-radius:6px;padding:8px;font:inherit;background:var(--canvas);color:var(--text)}
   .csdi-btn{border:1px solid var(--border);background:var(--canvas);border-radius:6px;padding:7px 9px;font:inherit;cursor:pointer;color:var(--text)}
   .csdi-btn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
   .csdi-btn:disabled{opacity:.5;cursor:not-allowed}
@@ -116,7 +129,7 @@
   .map-crosshair span{position:absolute;left:13px;top:13px;width:6px;height:6px;background:var(--seal);border:1px solid #fff;border-radius:50%;z-index:1}
   #coords{
     position:absolute;bottom:8px;left:8px;z-index:10;width:min(360px,calc(100% - 16px));
-    background:rgba(255,255,255,.95);border:1px solid var(--border);border-radius:6px;
+    background:color-mix(in srgb,var(--canvas) 94%,transparent);border:1px solid var(--border);border-radius:6px;
     padding:7px 9px;font-size:11px;color:var(--secondary);font-variant-numeric:tabular-nums;
     box-shadow:0 2px 8px rgba(0,0,0,.08);pointer-events:none;
   }
@@ -126,6 +139,11 @@
   .coord-grid dt{margin:0;color:var(--secondary)}
   .coord-grid dd{margin:0;color:var(--text);text-align:right;overflow-wrap:anywhere;white-space:normal}
   #map .ol-scale-line{top:74px;right:auto;bottom:auto;left:8px}
+  html[data-theme="dark"] #map .ol-control button{background:var(--canvas);color:var(--text);border-color:var(--border)}
+  html[data-theme="dark"] #map .ol-scale-line{background:color-mix(in srgb,var(--canvas) 88%,transparent);border-color:var(--border);color:var(--text)}
+  html[data-theme="dark"] #map .ol-scale-line-inner{border-color:var(--text);color:var(--text)}
+  html[data-theme="dark"] #map .ol-attribution:not(.ol-collapsed){background:color-mix(in srgb,var(--canvas) 90%,transparent);color:var(--secondary)}
+  html[data-theme="dark"] #map .ol-attribution a{color:var(--text)}
   .map-search{position:absolute;top:8px;left:56px;z-index:25;width:min(360px,calc(100% - 72px));display:flex;gap:4px;padding:4px;background:var(--canvas);border:1px solid var(--border);border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.10)}
   .map-search input{min-width:0;flex:1;border:0;padding:7px 8px;font:inherit;font-size:13px;outline:0;background:transparent}
   .tool-icon,.tool-chip{min-width:36px;height:36px;border:1px solid var(--border);background:var(--canvas);color:var(--text);border-radius:6px;cursor:pointer;font:600 16px/1 system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center}
@@ -185,7 +203,9 @@
     header{min-height:50px;padding:7px 10px;gap:9px}
     .brand-logo{width:34px;height:34px}
     header h1{font-size:15px}
-    header p{display:none}
+    header p,.theme-label{display:none}
+    .theme-chip button{width:30px;padding:0;justify-content:center}
+    .theme-chip{padding:2px}
     .map-crosshair{width:28px;height:28px}
     .map-crosshair::before{top:13px;width:28px}
     .map-crosshair::after{left:13px;height:28px}
@@ -202,6 +222,10 @@
     <div class="brand-copy">
       <h1>HK GeoTiles + CSDI</h1>
       <p>Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
+    </div>
+    <div class="theme-chip" role="group" aria-label="Interface theme">
+      <button type="button" data-theme-choice="light" aria-pressed="true" title="Light style"><span class="theme-icon" aria-hidden="true">☀</span><span class="theme-label">Light</span></button>
+      <button type="button" data-theme-choice="dark" aria-pressed="false" title="Dark style"><span class="theme-icon" aria-hidden="true">☾</span><span class="theme-label">Dark</span></button>
     </div>
   </header>
   <div id="main">
@@ -1388,6 +1412,17 @@
   document.getElementById('bookmark-save').addEventListener('click',function(){var items=readBookmarks(),state=mapState(),input=document.getElementById('bookmark-name'),name=(input.value.trim()||'Map view '+(items.length+1)).slice(0,80);items.unshift({name:name,state:state,created:Date.now()});if(writeBookmarks(items)){input.value='';renderBookmarks();}});
   document.querySelectorAll('[data-close-panel]').forEach(function(button){button.addEventListener('click',function(){var panel=document.getElementById(button.dataset.closePanel);panel.hidden=true;if(button.dataset.closePanel==='bookmark-panel')document.getElementById('tool-bookmarks').setAttribute('aria-pressed','false');if(button.dataset.closePanel==='measure-panel')stopMeasure();});});
   renderBookmarks();
+
+  // ---------- Interface theme ----------
+  var themeButtons=Array.from(document.querySelectorAll('[data-theme-choice]')),THEME_KEY='hkgeotiles-theme';
+  function setTheme(theme,persist){
+    theme=theme==='dark'?'dark':'light';document.documentElement.dataset.theme=theme;
+    themeButtons.forEach(function(button){button.setAttribute('aria-pressed',String(button.dataset.themeChoice===theme));});
+    if(persist){try{localStorage.setItem(THEME_KEY,theme);}catch(err){}}
+  }
+  themeButtons.forEach(function(button){button.addEventListener('click',function(){setTheme(button.dataset.themeChoice,true);});});
+  var savedTheme=null;try{savedTheme=localStorage.getItem(THEME_KEY);}catch(err){}
+  setTheme(savedTheme||(window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'),false);
 
   // ---------- Desktop/tablet sidebar collapse ----------
   var panelToggle=document.getElementById('panel-toggle'),layerPanel=document.getElementById('panel'),desktopMedia=window.matchMedia('(min-width:761px)'),SIDEBAR_KEY='hkgeotiles-sidebar-collapsed';
