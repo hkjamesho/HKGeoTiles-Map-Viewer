@@ -11,15 +11,17 @@ Explore Hong Kong on a map that combines historic survey maps, town plans, and a
 ## How to use the viewer
 
 1. Open the [live demo](https://hkgeotiles-map.app). The map opens with the LandsD Basemap. Drag the map to pan and use the scroll wheel or map controls to zoom. The crosshair marks the map centre, and the coordinate panel shows WGS84, 1 m MGRS, HK1980, and official 5 m HKGCode values.
-2. Search for a Hong Kong place or enter WGS84, MGRS, HK1980, or HKGCode coordinates in the map search box. Use **My location** to mark a permitted device location without searching or moving the map.
+2. Search for a Hong Kong place or enter WGS84, MGRS, HK1980, or HKGCode coordinates in the map search box. Use **My location** to mark a permitted device location without searching or moving the map. A live marker and accuracy show whether the device is on screen; **Show** pans to it only when you ask.
 3. Under **Base map**, choose a background: LandsD Basemap, LandsD Imagery, Esri World Topo, Esri World Imagery, or None (overlays only).
-4. Under **Overlays · hkgeotiles.app (WMTS)**, expand a group and check one or more historic maps or aerial photographs. Use global opacity, per-layer controls, ordering, and presets. Select **Refresh** to sync the available WMTS layers.
+4. Under **Overlays · hkgeotiles.app (WMTS)**, expand a group and check one or more historic maps or aerial photographs. Use global opacity, per-layer controls, ordering, and **All layers off**. Select **Refresh** to sync the available WMTS layers.
 5. Use **Measure** for geodesic distance or area, **Bookmarks** for saved views, and **Share** to copy a URL containing the current extent, basemap, and overlays.
 6. To add CSDI data, use **CSDI WFS**:
    - **Search** ranks WFS datasets by English or Chinese title, department, and keyword. Use the department filter to narrow the results, or choose **Departments** to browse by data provider.
    - Select **Show layers** on a dataset, then check the WFS layer you want to display. Use the result-page controls to browse more search results.
    - In **Selected CSDI layers**, pause or resume loading, remove a layer, or select **Refresh data** to fetch it again.
 7. Click a CSDI feature on the map to inspect its attributes. The department legend explains the colors and symbols used for selected WFS layers.
+
+Use **English / 中文** in the title bar to switch the interface language. The choice is saved on this device.
 
 On mobile, use the **Base maps**, **WMTS**, and **CSDI WFS** tabs to switch between layer controls.
 
