@@ -10,11 +10,11 @@ Explore Hong Kong on a map that combines historic survey maps, town plans, and a
 
 ## How to use the viewer
 
-1. Open the [live demo](https://hkgeotiles-map.app). The map opens with the LandsD Basemap. Drag the map to pan and use the scroll wheel or map controls to zoom. The crosshair marks the map centre, and the coordinate panel shows WGS84, 1 m MGRS, HK1980, and official 5 m HKGCode values.
+1. Open the [live demo](https://hkgeotiles-map.app). Drag to pan and scroll to zoom. Select a grid in the coordinate panel, or select the active grid or **Off** to hide it. Auto adjusts spacing for readability. HK1980 and MGRS use 10 km or 1 km cells. WGS84 uses 0.1° or 0.01° (about 1 km at the finest setting). [HKGCode](https://www.landsd.gov.hk/en/survey-mapping/hkgcode.html) shows two-character 2 km regions and switches to four-character 100 m sites (e.g. `K8FA`) around zoom 17. Select **100 m (XXXX)** for earlier detail. The 1 km guides are not a separate code level. The crosshair retains the full 5 m code.
 2. Search for a Hong Kong place or enter WGS84, MGRS, HK1980, or HKGCode coordinates in the map search box. Use **My location** to mark a permitted device location without searching or moving the map. A live marker and accuracy show whether the device is on screen; **Show** pans to it only when you ask.
 3. Under **Base map**, choose a background: LandsD Basemap, LandsD Imagery, Esri World Topo, Esri World Imagery, or None (overlays only).
 4. Under **Overlays · hkgeotiles.app (WMTS)**, expand a group and check one or more historic maps or aerial photographs. Use global opacity, per-layer controls, ordering, and **All layers off**. Select **Refresh** to sync the available WMTS layers.
-5. Use **Measure** for geodesic distance or area, **Bookmarks** for saved views, and **Share** to copy a URL containing the current extent, basemap, and overlays.
+5. Use **Measure** for geodesic distance or area, **Bookmarks** for saved views, and **Share** to copy a URL containing the current extent, basemap, and overlays. Use **Fullscreen** in the title bar to zoom the viewer to the full screen; select it again, or press Escape, to leave.
 6. To add CSDI data, use **CSDI WFS**:
    - **Search** ranks WFS datasets by English or Chinese title, department, and keyword. Use the department filter to narrow the results, or choose **Departments** to browse by data provider.
    - Select **Show layers** on a dataset, then check the WFS layer you want to display. Use the result-page controls to browse more search results.
@@ -26,6 +26,8 @@ Use **English / 中文** in the title bar to switch the interface language. The 
 On mobile, use the **Base maps**, **WMTS**, and **CSDI WFS** tabs to switch between layer controls.
 
 ## How it works
+
+**HK border** toggles the supplied HKSAR boundary and 31 numbered reference points. Select a point for its description and WGS84 coordinates. The same closed line clips HK1980 and HKGCode grids even when hidden. The dataset combines an updated northern district outline with marine segments based on [State Council Order No. 221](https://www.basiclaw.gov.hk/filemanager/content/tc/files/basiclawtext/basiclawtext_doc9.pdf). It is a research display, not a certified survey. Points do not necessarily correspond to physical markers.
 
 This is a client-side web map: OpenLayers renders the map, and the browser requests map tiles and catalogue/WFS data directly from the configured services. Historic-map overlays use HK GeoTiles GeoServer WMTS; CSDI datasets are discovered through the CSDI catalogue and loaded from their WFS endpoints. There is no application server or account required. HKGCode search uses the Lands Department nested-grid centre. HK1980 latitude and longitude are not WGS84: the viewer converts the HK1980 grid to ITRF96/WGS84 with the Lands Department datum transformation before placing it on the map, and shows the two geographic positions separately. The reusable conversion is in [hkcoords.js](hkcoords.js) (`HKCoords` in the browser, or `require('./hkcoords.js')` in Node with `proj4` installed).
 

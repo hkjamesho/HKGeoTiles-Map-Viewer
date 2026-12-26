@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HK GeoTiles — CSDI WFS Map Viewer v1.3.4</title>
+<title>HK GeoTiles — CSDI WFS Map Viewer v1.4.0</title>
 <script>
   try{document.documentElement.dataset.theme=localStorage.getItem('hkgeotiles-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');}catch(e){document.documentElement.dataset.theme='light';}
 </script>
@@ -22,6 +22,7 @@
   [hidden]{display:none !important}
   html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--text)}
   #app{display:flex;flex-direction:column;height:100%}
+  #app:fullscreen,#app:-webkit-full-screen{height:100%;background:var(--canvas)}
   header{
     display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 16px;
     background:var(--canvas);border-bottom:1px solid var(--border);flex:0 0 auto;
@@ -138,8 +139,25 @@
     padding:7px 9px;font-size:11px;color:var(--secondary);font-variant-numeric:tabular-nums;
     box-shadow:0 2px 8px rgba(0,0,0,.08);pointer-events:none;
   }
+  #coords.collapsed{width:auto;padding:0}
+  #coords.collapsed>:not(#coords-toggle){display:none}
+  #coords-toggle{float:right;display:flex;align-items:center;justify-content:center;gap:8px;min-width:30px;height:30px;margin:-4px -5px 0 5px;padding:0 9px;pointer-events:auto;cursor:pointer;border:0;border-radius:5px;background:var(--soft);color:var(--text);font:600 11px/1 system-ui,sans-serif}
+  #coords-toggle::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+  #coords-toggle[aria-expanded="true"] span{display:none}
+  #coords.collapsed #coords-toggle{float:none;margin:0;height:36px}
+  #coords.collapsed #coords-toggle::after{transform:translateY(2px) rotate(225deg)}
+  .grid-chip{display:flex;flex-wrap:wrap;gap:3px;margin:0 0 6px;pointer-events:auto}
+  .grid-chip button{height:22px;padding:0 7px;border:1px solid var(--border);border-radius:99px;background:var(--soft);color:var(--secondary);font:600 10px/1 system-ui,sans-serif;cursor:pointer}
+  .grid-chip button[aria-pressed="true"]{background:var(--canvas);color:var(--accent);border-color:var(--accent)}
+  .grid-chip button:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+  .grid-detail{display:flex;align-items:center;gap:5px;margin:0 0 6px;pointer-events:auto}
+  .grid-detail label{font-size:10px;font-weight:700;color:var(--text)}
+  .grid-detail select{height:24px;border:1px solid var(--border);border-radius:5px;background:var(--canvas);color:var(--text);font:600 10px/1 system-ui,sans-serif;padding:0 20px 0 6px}
   .coord-title{display:flex;align-items:center;gap:6px;margin-bottom:5px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text)}
   .coord-title::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--seal);box-shadow:0 0 0 2px rgba(189,23,28,.12)}
+  .border-toggle{margin-left:auto;display:flex;align-items:center;gap:5px;pointer-events:auto;cursor:pointer;text-transform:none;letter-spacing:0;font-size:11px}
+  .border-toggle input{margin:0;accent-color:#e24a4a;cursor:pointer}
+  .border-toggle::after{content:"";width:20px;border-top:3px solid #e24a4a}
   .coord-grid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;margin:0}
   .coord-grid dt{margin:0;color:var(--secondary)}
   .coord-grid dd{margin:0;color:var(--text);text-align:right;overflow-wrap:anywhere;white-space:normal}
@@ -205,7 +223,7 @@
     .coord-grid{gap:2px 8px}
     #map .ol-scale-line{top:72px;bottom:auto}
     .map-search{top:8px;left:8px;width:min(330px,calc(100% - 16px))}
-    .map-tools,.location-status{right:8px;bottom:154px}
+    .map-tools,.location-status{right:8px;bottom:222px}
     .location-status{right:52px}
     .map-panel{right:52px;bottom:64px}
     header{min-height:50px;padding:7px 10px;gap:9px}
@@ -231,7 +249,7 @@
   <header>
     <img class="brand-logo" src="assets/Hkgeotiles-logo-preview_(1).png" alt="香港圖磚 original red seal logo" width="40" height="40">
     <div class="brand-copy">
-      <h1>HK GeoTiles + CSDI<span class="app-version">v1.3.4</span></h1>
+      <h1>HK GeoTiles + CSDI<span class="app-version">v1.4.0</span></h1>
       <p data-i18n="subtitle">Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
     </div>
     <div class="header-controls">
@@ -242,6 +260,9 @@
       <div class="theme-chip" role="group" data-i18n-aria="theme-group">
         <button type="button" data-theme-choice="light" aria-pressed="true" data-i18n-title="theme-light"><span class="theme-icon" aria-hidden="true">☀</span><span class="theme-label" data-i18n="theme-light-label">Light</span></button>
         <button type="button" data-theme-choice="dark" aria-pressed="false" data-i18n-title="theme-dark"><span class="theme-icon" aria-hidden="true">☾</span><span class="theme-label" data-i18n="theme-dark-label">Dark</span></button>
+      </div>
+      <div class="theme-chip fullscreen-chip">
+        <button type="button" id="tool-fullscreen" aria-pressed="false" data-i18n-title="fullscreen-title" data-i18n-aria="fullscreen-title" title="Zoom to fullscreen" aria-label="Zoom to fullscreen"><span class="theme-icon" id="fullscreen-icon" aria-hidden="true">⛶</span><span class="theme-label" id="fullscreen-label" data-i18n="fullscreen">Fullscreen</span></button>
       </div>
     </div>
   </header>
@@ -338,9 +359,27 @@
       <div id="search-result-list"></div><p class="tool-message" id="search-message"></p>
     </section>
     <div id="map-crosshair" class="map-crosshair" aria-hidden="true"><span></span></div>
-    <div id="coords" role="status" aria-live="polite" aria-atomic="true">
-      <div class="coord-title" data-i18n="map-centre">Map centre</div>
-      <dl class="coord-grid">
+    <div id="coords">
+      <button type="button" id="coords-toggle" aria-expanded="true"><span data-i18n="coordinates">Coordinates</span></button>
+      <div id="grid-chip" class="grid-chip" role="group" data-i18n-aria="grid-group" aria-label="Map grid">
+        <button type="button" data-grid="off" aria-pressed="true" data-i18n="grid-off">Off</button>
+        <button type="button" data-grid="wgs84" data-i18n-title="grid-map-wide" aria-pressed="false">WGS84</button>
+        <button type="button" data-grid="mgrs" data-i18n-title="grid-map-wide" aria-pressed="false">MGRS</button>
+        <button type="button" data-grid="hk1980" data-i18n-title="grid-hk-only" aria-pressed="false">HK1980</button>
+        <button type="button" data-grid="hkgcode" data-i18n-title="grid-hk-only" aria-pressed="false">HKGCode</button>
+      </div>
+      <div class="grid-detail">
+        <label for="grid-detail-select" data-i18n="grid-detail">Detail</label>
+        <select id="grid-detail-select" data-i18n-aria="grid-detail">
+          <option value="auto" data-i18n="grid-auto">Auto</option>
+        </select>
+        <span id="grid-spacing"></span>
+      </div>
+      <div class="coord-title">
+        <span data-i18n="map-centre">Map centre</span>
+        <label class="border-toggle"><input type="checkbox" id="hk-border" checked><span data-i18n="hk-border">HK border</span></label>
+      </div>
+      <dl class="coord-grid" aria-live="polite" aria-atomic="true">
         <dt>WGS84</dt><dd id="coord-wgs84">—</dd>
         <dt>HK1980 °</dt><dd id="coord-hk1980-ll">—</dd>
         <dt>MGRS</dt><dd id="coord-mgrs">—</dd>
@@ -379,7 +418,12 @@
   try{uiLang=localStorage.getItem('hkgeotiles-lang')==='zh'?'zh':'en';}catch(err){}
   var I18N={
     en:{
-      'doc-title':'HK GeoTiles — CSDI WFS Map Viewer v1.3.4','subtitle':'Historic maps & aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps','lang-group':'Interface language','theme-group':'Interface theme','theme-light':'Light style','theme-dark':'Dark style','theme-light-label':'Light','theme-dark-label':'Dark',
+      'hk-border':'HK border',
+      'coordinates':'Coordinates','hide-coords':'Hide coordinate panel','show-coords':'Show coordinate panel',
+      'boundary-point':'Boundary point {n}','boundary-note':'Reference only. Not a certified survey or physical boundary marker.',
+      'grid-map-wide':'Entire map','grid-hk-only':'Hong Kong only',
+      'grid-group':'Map grid','grid-off':'Off','grid-detail':'Grid detail','grid-auto':'Auto','grid-km':'{n} km','grid-m':'{n} m',
+      'doc-title':'HK GeoTiles — CSDI WFS Map Viewer v1.4.0','subtitle':'Historic maps & aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps','lang-group':'Interface language','theme-group':'Interface theme','theme-light':'Light style','theme-dark':'Dark style','theme-light-label':'Light','theme-dark-label':'Dark','fullscreen':'Fullscreen','fullscreen-exit':'Exit','fullscreen-title':'Zoom to fullscreen','fullscreen-exit-title':'Exit fullscreen',
       'panel-aria':'Layer panel','collapse-panel':'Collapse layer panel','expand-panel':'Expand layer panel','base-map':'Base map','overlays-title':'Overlays · hkgeotiles.app (WMTS)','opacity':'Opacity','overlay-presets':'Overlay presets','preset-off':'All layers off','checking-layers':'Checking for new layers…','refresh':'Refresh',
       'csdi-layers':'CSDI WFS layers','selected-csdi':'Selected CSDI layers','csdi-style-note':'Each department has its own colour, point shape and line pattern. WFS batches are saved on this device for up to 7 days when browser storage is available.','csdi-views':'CSDI browsing mode','csdi-search-tab':'Search','csdi-departments-tab':'Departments','csdi-query-label':'Search CSDI datasets','csdi-query-placeholder':'Title, keyword, 中文','search':'Search','filter-department':'Limit search to a department','all-departments':'All departments','csdi-rank-note':'Search ranks WFS datasets by English or Chinese title, department, and keyword. Features stay visible at all zoom levels.','browse-note':'Browse WFS datasets by the department or data provider listed in CSDI.','choose-department':'Choose a department','loading-departments':'Loading departments…','footer-before':'Tile layers served by','footer-after':'GeoServer (WMTS).','footer-base':'Base maps © Lands Department, HKSAR Government; Esri.',
       'search-place':'Search place or coordinates','search-placeholder':'Place, lat lon, MGRS, HK1980, HKGCode','search-map':'Search map','map-tools':'Map tools','locate-my':'My location','locate-showing':'Showing device location without moving the map.','locate-waiting':'Locating…','locate-on-map':'On map{accuracy}','locate-off-map':'Off screen{accuracy}','locate-show':'Show','accuracy-metres':' · ±{n} m','locate-failed':'Could not access device location. Check browser location permission.','measure-title':'Measure distance or area','bookmarks':'Bookmarks','share':'Copy share link','measure':'Measure','close-measure':'Close measurement panel','distance':'Distance','area':'Area','clear':'Clear','measure-prompt':'Choose distance or area, then draw on the map.','measure-draw':'Draw on the map; double-click to finish.','distance-result':'Distance: {value}','area-result':'Area: {value}','bookmark-name':'Bookmark name','view-name':'View name','save':'Save','close-bookmarks':'Close bookmarks panel','close-search':'Close search results','no-bookmarks':'No saved views yet.','storage-unavailable':'Browser storage is unavailable.','delete-bookmark':'Delete bookmark','delete-named':'Delete {name}','map-view':'Map view {n}',
@@ -391,7 +435,12 @@
       'loading-layers':'Loading layers…','no-wfs-layers':'No WFS layers found.','hide-layers':'Hide layers','show-layers':'Show layers','wfs-layers-failed':'Unable to load WFS layers for this dataset.','retry':'Retry','untitled':'Untitled dataset','other-providers':'Other data providers','loading-dept':'Loading the CSDI catalogue by department…','scanning':'Scanning catalogue: {done} of {total} records…','wfs-ready':'{datasets} WFS datasets from {departments} departments and data providers.','dept-failed':'Could not load departments. Switch tabs and try again.','searching':'Searching WFS datasets…','preparing':'Preparing the WFS catalogue…','need-keyword':'Enter at least two letters, or a Chinese keyword.','search-count':'{n} WFS dataset{s}{label}.','search-none':'No WFS datasets{query}{scope}. Try another keyword or browse Departments.','match-query':' match “{query}”','in-dept':' in {name}','search-failed':'Could not search the CSDI catalogue. Please try again.','keyword-prefix':'Keyword: ','page-range':'{from}–{to} of {total}','previous':'Previous','next':'Next','no-attributes':'No attributes available.','cluster-note':'{count} features clustered here. Zoom in to view them individually.','more-features':'More features overlap here; showing the first 10.','unavailable':'Unavailable','searching-osm':'Searching OpenStreetMap…','osm-results':'Results © OpenStreetMap contributors.','no-place':'No Hong Kong place found. Try coordinates, MGRS, HK1980, or HKGCode.','search-unavailable':'Search is unavailable. Coordinate search still works.','coordinate-located':'Coordinate located: {query}','hkg-located':'{code} → HK1980 {hk80} → map WGS84 {wgs} (HK1980 ° {hkll} is a different datum)','share-copied':'Share link copied to clipboard.','share-manual':'Share link is selected in the search box. Copy it manually.'
     },
     zh:{
-      'doc-title':'HK GeoTiles — CSDI WFS 地圖瀏覽器 v1.3.4','subtitle':'香港歷史地圖與航空照片 — hkgeotiles.app GeoServer WMTS，疊加於地政總署底圖','lang-group':'介面語言','theme-group':'介面色彩','theme-light':'淺色','theme-dark':'深色','theme-light-label':'淺色','theme-dark-label':'深色',
+      'hk-border':'香港界線',
+      'coordinates':'坐標','hide-coords':'隱藏坐標面板','show-coords':'顯示坐標面板',
+      'boundary-point':'界線第 {n} 號點','boundary-note':'僅供參考，非經官方核證的測量界線，亦不代表實地界碑。',
+      'grid-map-wide':'整個地圖範圍','grid-hk-only':'只限香港範圍',
+      'grid-group':'地圖格網','grid-off':'關閉','grid-detail':'格網密度','grid-auto':'自動','grid-km':'{n} 公里','grid-m':'{n} 米',
+      'doc-title':'HK GeoTiles — CSDI WFS 地圖瀏覽器 v1.4.0','subtitle':'香港歷史地圖與航空照片 — hkgeotiles.app GeoServer WMTS，疊加於地政總署底圖','lang-group':'介面語言','theme-group':'介面色彩','theme-light':'淺色','theme-dark':'深色','theme-light-label':'淺色','theme-dark-label':'深色','fullscreen':'全螢幕','fullscreen-exit':'退出','fullscreen-title':'放大至全螢幕','fullscreen-exit-title':'退出全螢幕',
       'panel-aria':'圖層面板','collapse-panel':'收合圖層面板','expand-panel':'展開圖層面板','base-map':'底圖','overlays-title':'疊加圖層 · hkgeotiles.app (WMTS)','opacity':'透明度','overlay-presets':'疊加圖預設','preset-off':'關閉全部圖層','checking-layers':'正在檢查新圖層…','refresh':'重新整理',
       'csdi-layers':'CSDI WFS 圖層','selected-csdi':'已選 CSDI 圖層','csdi-style-note':'每個部門有獨立顏色、點狀符號和線條樣式。瀏覽器儲存空間可用時，WFS 批次會在此裝置保存最多 7 天。','csdi-views':'CSDI 瀏覽方式','csdi-search-tab':'搜尋','csdi-departments-tab':'部門','csdi-query-label':'搜尋 CSDI 數據集','csdi-query-placeholder':'標題、關鍵字、中文','search':'搜尋','filter-department':'只搜尋指定部門','all-departments':'全部部門','csdi-rank-note':'搜尋會按中英文標題、部門和關鍵字排序可加入的 WFS 數據集。要素在所有縮放級別均保持可見。','browse-note':'按 CSDI 所列部門或資料提供者瀏覽 WFS 數據集。','choose-department':'選擇部門','loading-departments':'正在載入部門…','footer-before':'圖磚由','footer-after':'GeoServer (WMTS) 提供。','footer-base':'底圖 © 香港特別行政區政府地政總署；Esri。',
       'search-place':'搜尋地點或座標','search-placeholder':'地點、緯經度、MGRS、HK1980、HKGCode','search-map':'搜尋地圖','map-tools':'地圖工具','locate-my':'我的位置','locate-showing':'只標示裝置位置，不會移動地圖。','locate-waiting':'正在定位…','locate-on-map':'在地圖上{accuracy}','locate-off-map':'在畫面外{accuracy}','locate-show':'顯示','accuracy-metres':' · ±{n} 米','locate-failed':'無法取得裝置位置。請檢查瀏覽器的位置權限。','measure-title':'量度距離或面積','bookmarks':'書籤','share':'複製分享連結','measure':'量度','close-measure':'關閉量度面板','distance':'距離','area':'面積','clear':'清除','measure-prompt':'選擇距離或面積，然後在地圖上繪製。','measure-draw':'在地圖上繪製，雙擊完成。','distance-result':'距離：{value}','area-result':'面積：{value}','bookmark-name':'書籤名稱','view-name':'視圖名稱','save':'儲存','close-bookmarks':'關閉書籤面板','close-search':'關閉搜尋結果','no-bookmarks':'尚未儲存視圖。','storage-unavailable':'無法使用瀏覽器儲存空間。','delete-bookmark':'刪除書籤','delete-named':'刪除 {name}','map-view':'地圖視圖 {n}',
@@ -573,6 +622,258 @@
       new ol.control.ScaleLine({units:'metric'})
     ])
   });
+
+  // ---------- Selectable coordinate grids ----------
+  var gridMode='off',gridDetail='auto',GRID_KEY='hkgeotiles-grid',GRID_DETAIL_KEY='hkgeotiles-grid-detail';
+  try{gridMode=localStorage.getItem(GRID_KEY)||'off';gridDetail=localStorage.getItem(GRID_DETAIL_KEY)||'auto';}catch(err){}
+  if(!['off','wgs84','hk1980','mgrs','hkgcode'].includes(gridMode))gridMode='off';
+  if(gridDetail==='100'){
+    gridDetail='1000';
+    try{localStorage.setItem(GRID_DETAIL_KEY,gridDetail);}catch(err){}
+  }
+  if(!['auto','10000','1000','site'].includes(gridDetail))gridDetail='auto';
+  var gridSource=new ol.source.Vector(),gridLayer=new ol.layer.Vector({
+    source:gridSource,zIndex:2900,declutter:true,visible:gridMode!=='off',style:function(feature){
+      var dark=document.documentElement.dataset.theme==='dark',mode=feature.get('gridMode')||gridMode;
+      var styles={
+        wgs84:{color:dark?'rgba(255,76,76,.96)':'rgba(190,20,20,.92)',lineDash:null,width:1.6,text:dark?'#FFE0E0':'#891515'},
+        hk1980:{color:dark?'rgba(63,238,151,.96)':'rgba(8,126,70,.92)',lineDash:[12,5],width:1.5,text:dark?'#CFFFF0':'#075D38'},
+        mgrs:{color:dark?'rgba(93,174,255,.96)':'rgba(16,92,185,.92)',lineDash:[12,4,3,4],width:1.6,text:dark?'#DCEAFF':'#124E91'},
+        hkgcode:{color:dark?'rgba(255,192,64,.98)':'rgba(180,105,0,.94)',lineDash:[3,4],width:1.6,text:dark?'#FFF0C2':'#754400'}
+      },style=styles[mode]||styles.wgs84;
+      if(feature.get('kind')==='guide')return new ol.style.Style({stroke:new ol.style.Stroke({color:dark?'rgba(255,192,64,.6)':'rgba(150,85,0,.6)',width:1,lineDash:[2,6]})});
+      if(feature.get('kind')==='label')return new ol.style.Style({text:new ol.style.Text({text:feature.get('label')||'',font:'700 11px system-ui,sans-serif',textAlign:'center',textBaseline:'middle',fill:new ol.style.Fill({color:style.text}),stroke:new ol.style.Stroke({color:dark?'rgba(23,24,22,.96)':'rgba(255,255,255,.96)',width:4})})});
+      return new ol.style.Style({stroke:new ol.style.Stroke({color:style.color,width:style.width,lineDash:style.lineDash||undefined})});
+    }
+  });
+  gridLayer.set('toolLayer',true);map.addLayer(gridLayer);
+
+  var hkMask,hkRings=[],maskLoading=false;
+  var borderToggle=document.getElementById('hk-border');
+  try{borderToggle.checked=localStorage.getItem('hkgeotiles-border')!=='off';}catch(err){}
+  var borderLayer=new ol.layer.Vector({
+    source:new ol.source.Vector(),zIndex:2901,visible:borderToggle.checked,
+    properties:{toolLayer:true},declutter:'border',style:null
+  });
+  map.addLayer(borderLayer);
+  borderToggle.addEventListener('change',function(){
+    borderLayer.setVisible(borderToggle.checked);
+    try{localStorage.setItem('hkgeotiles-border',borderToggle.checked?'on':'off');}catch(err){}
+    if(borderToggle.checked&&!hkMask)loadGridMask();
+  });
+  if(borderToggle.checked)loadGridMask();
+  async function loadGridMask(){
+    if(maskLoading)return;
+    maskLoading=true;
+    try{
+      var response=await fetch('assets/hksar-boundary-1997.geojson');
+      if(!response.ok)throw new Error('Hong Kong boundary unavailable');
+      var features=new ol.format.GeoJSON().readFeatures(await response.json());
+      var boundary=features.find(function(feature){return feature.get('feature_type')==='boundary';});
+      var ring=boundary.getGeometry().getCoordinates();
+      if(!ol.coordinate.equals(ring[0],ring[ring.length-1]))throw new Error('Open boundary line');
+      hkRings=[ring.map(function(point){return HKCoords.wgs84ToHk80(point);})];
+      hkMask=new ol.geom.Polygon(hkRings);
+      boundary.setStyle(new ol.style.Style({stroke:new ol.style.Stroke({color:boundary.get('stroke'),width:boundary.get('stroke-width')})}));
+      features.forEach(function(feature){
+        if(feature.get('feature_type')!=='marker')return;
+        var blue=new ol.style.Fill({color:feature.get('marker-color')});
+        var white=new ol.style.Stroke({color:'#fff',width:1.5});
+        feature.setStyle([
+          new ol.style.Style({zIndex:1,image:new ol.style.Circle({radius:4,fill:blue,stroke:white,declutterMode:'none'})}),
+          new ol.style.Style({zIndex:2,text:new ol.style.Text({text:String(feature.get('point_no')),font:'bold 11px sans-serif',
+            offsetY:-15,fill:new ol.style.Fill({color:'#fff'}),backgroundFill:blue,backgroundStroke:white,padding:[2,4,2,4]})})
+        ]);
+      });
+      features.forEach(function(feature){feature.getGeometry().transform('EPSG:4326',map.getView().getProjection());});
+      borderLayer.getSource().addFeatures(features);
+      if(gridMode==='hk1980'||gridMode==='hkgcode')redrawGrid();
+    }catch(error){
+      console.warn(error);
+      borderToggle.checked=false; borderLayer.setVisible(false);
+      if(gridMode==='hk1980'||gridMode==='hkgcode')document.getElementById('grid-spacing').textContent=t('unavailable');
+    }
+    finally{maskLoading=false;}
+  }
+  function drawHkLine(axis,fixed,low,high){
+    var cuts=[],other=1-axis;
+    hkRings.forEach(function(ring){
+      for(var index=1;index<ring.length;index++){
+        var start=ring[index-1],end=ring[index];
+        if((start[axis]>fixed)===(end[axis]>fixed))continue;
+        var fraction=(fixed-start[axis])/(end[axis]-start[axis]);
+        cuts.push(start[other]+fraction*(end[other]-start[other]));
+      }
+    });
+    cuts.sort(function(first,second){return first-second;});
+    function project(value){return hk80ToMap(axis===0?[fixed,value]:[value,fixed]);}
+    for(var pair=0;pair+1<cuts.length;pair+=2){
+      var from=Math.max(low,cuts[pair]),to=Math.min(high,cuts[pair+1]);
+      if(from>=to)continue;
+      var line=[];
+      for(var value=from;value<to;value+=500)line.push(project(value));
+      line.push(project(to));
+      addLine(line,gridMode==='hkgcode'&&fixed%2000!==0);
+    }
+  }
+
+  function gridUnit(size){
+    if(gridMode==='wgs84')return size/100000+'°';
+    return t('grid-km',{n:size/1000});
+  }
+  function gridSpacing(){
+    var coarse=gridMode==='hkgcode'?2000:10000;
+    var choice=gridDetailSelect.value;
+    var automatic=choice==='auto';
+    var sites=gridMode==='hkgcode'&&(automatic||choice==='site');
+    var spacing=choice==='10000'||gridStride(1000,automatic?100:12)>1?coarse:1000;
+    if(sites&&gridStride(100,automatic?80:20)===1)spacing=100;
+    var active=spacing===100?'site':spacing===coarse?'10000':'1000';
+    var detail=document.getElementById('grid-spacing');
+    detail.textContent=choice===active?'':'→ '+gridDetailSelect.querySelector('[value="'+active+'"]').text;
+    return spacing;
+  }
+  function refreshGridOptions(){
+    gridDetailSelect.parentElement.hidden=gridMode==='off';
+    gridDetailSelect.options.length=1;
+    gridDetailSelect.add(new Option(gridUnit(gridMode==='hkgcode'?2000:10000),'10000'));
+    gridDetailSelect.add(new Option(gridUnit(1000)+(gridMode==='hkgcode'?(uiLang==='zh'?' 輔助線':' guides'):''),'1000'));
+    if(gridMode==='hkgcode')gridDetailSelect.add(new Option(t('grid-m',{n:100})+' (XXXX)','site'));
+    gridDetailSelect.value=gridDetail==='site'&&gridMode!=='hkgcode'?'auto':gridDetail;
+  }
+  function floorGrid(value,size){return Math.floor(value/size)*size;}
+  function ceilGrid(value,size){return Math.ceil(value/size)*size;}
+  function gridStride(spacing,pixels){
+    var view=map.getView();
+    var metres=ol.proj.getPointResolution(view.getProjection(),view.getResolution(),view.getCenter());
+    return Math.max(1,Math.ceil(pixels*metres/spacing));
+  }
+  function drawUtmZone(zone,west,south,east,north,spacing){
+    if(west>=east)return;
+    var digits=spacing===10000?2:3;
+    function axisDigits(metres){
+      return String(Math.floor((metres%100000)/(spacing/10))).padStart(digits,'0');
+    }
+    var utm=proj4('WGS84','+proj=utm +zone='+zone+' +datum=WGS84 +units=m +no_defs');
+    var bounds=ol.extent.boundingExtent([[west,south],[west,north],[east,south],[east,north]].map(function(point){return utm.forward(point);}));
+    var boundary=ol.proj.fromLonLat([114,0])[0];
+    var lineStep=spacing;
+    var labelStep=spacing*gridStride(spacing,96);
+    function drawLine(start,end){
+      var segments=Math.ceil(Math.max(end[0]-start[0],end[1]-start[1])/5000);
+      var line=[],previous,wasInside;
+      for(var index=0;index<=segments;index++){
+        var fraction=index/segments;
+        var point=ol.proj.fromLonLat(utm.inverse([start[0]+fraction*(end[0]-start[0]),start[1]+fraction*(end[1]-start[1])]));
+        var inside=zone===49?point[0]<=boundary:point[0]>=boundary;
+        if(previous&&inside!==wasInside){
+          var ratio=(boundary-previous[0])/(point[0]-previous[0]);
+          line.push([boundary,previous[1]+ratio*(point[1]-previous[1])]);
+          if(!inside){addLine(line);line=[];}
+        }
+        if(inside)line.push(point);
+        previous=point;wasInside=inside;
+      }
+      addLine(line);
+    }
+    for(var eastLine=ceilGrid(bounds[0],lineStep);eastLine<=bounds[2];eastLine+=lineStep){
+      drawLine([eastLine,bounds[1]],[eastLine,bounds[3]]);
+    }
+    for(var northLine=ceilGrid(bounds[1],lineStep);northLine<=bounds[3];northLine+=lineStep){
+      drawLine([bounds[0],northLine],[bounds[2],northLine]);
+    }
+    for(var easting=floorGrid(bounds[0],labelStep)+spacing/2;easting<bounds[2];easting+=labelStep){
+      for(var northing=floorGrid(bounds[1],labelStep)+spacing/2;northing<bounds[3];northing+=labelStep){
+        var centre=utm.inverse([easting,northing]);
+        if(centre[0]<west||centre[0]>=east||centre[1]<south||centre[1]>north)continue;
+        var square=mgrs.forward(centre,digits).replace(/^\d{1,2}[A-Z]/,'').slice(0,2);
+        addGridLabel(ol.proj.fromLonLat(centre),square+axisDigits(easting)+axisDigits(northing));
+      }
+    }
+  }
+  function addLine(coordinates,guide){if(coordinates.length>=2)gridSource.addFeature(new ol.Feature({kind:guide?'guide':'line',gridMode:gridMode,geometry:new ol.geom.LineString(coordinates)}));}
+  function addGridLabel(coordinate,label){if(label)gridSource.addFeature(new ol.Feature({kind:'label',gridMode:gridMode,label:label,geometry:new ol.geom.Point(coordinate)}));}
+
+  function redrawGrid(){
+    gridSource.clear();gridLayer.setVisible(gridMode!=='off');
+    if(gridMode==='off')return;
+    var extent=map.getView().calculateExtent(map.getSize()),lonlatExtent=ol.proj.transformExtent(extent,'EPSG:3857','EPSG:4326'),west=lonlatExtent[0],south=lonlatExtent[1],east=lonlatExtent[2],north=lonlatExtent[3],spacing=gridSpacing();
+
+    if(gridMode==='mgrs'){
+      drawUtmZone(49,west,south,Math.min(east,114),north,spacing);
+      drawUtmZone(50,Math.max(west,114),south,east,north,spacing);
+      if(west<114&&east>114)addLine([ol.proj.fromLonLat([114,south]),ol.proj.fromLonLat([114,north])]);
+    }else if(gridMode==='wgs84'){
+      var step=spacing/100000,decimals=spacing===10000?2:3;
+      for(var lon=ceilGrid(west,step);lon<=east;lon+=step){
+        addLine([ol.proj.fromLonLat([lon,south]),ol.proj.fromLonLat([lon,north])]);
+      }
+      for(var lat=ceilGrid(south,step);lat<=north;lat+=step){
+        addLine([ol.proj.fromLonLat([west,lat]),ol.proj.fromLonLat([east,lat])]);
+      }
+      var labelStep=step*gridStride(spacing,98);
+      for(var latitude=floorGrid(south,labelStep)+step/2;latitude<=north;latitude+=labelStep){
+        for(var longitude=floorGrid(west,labelStep)+step/2;longitude<=east;longitude+=labelStep){
+          if(longitude<west||latitude<south)continue;
+          addGridLabel(ol.proj.fromLonLat([longitude,latitude]),latitude.toFixed(decimals)+'°N\n'+longitude.toFixed(decimals)+'°E');
+        }
+      }
+    }else{
+      if(!hkMask){loadGridMask();return;}
+      var corners=[[west,south],[west,north],[east,south],[east,north]],hkMin=Infinity,hkMax=-Infinity,hkSouth=Infinity,hkNorth=-Infinity;
+      corners.forEach(function(point){var hk=HKCoords.wgs84ToHk80(point[0],point[1]);hkMin=Math.min(hkMin,hk[0]);hkMax=Math.max(hkMax,hk[0]);hkSouth=Math.min(hkSouth,hk[1]);hkNorth=Math.max(hkNorth,hk[1]);});
+      hkMin=floorGrid(hkMin,spacing);hkMax=ceilGrid(hkMax,spacing);hkSouth=floorGrid(hkSouth,spacing);hkNorth=ceilGrid(hkNorth,spacing);
+      if(gridMode==='hkgcode'){
+        hkMin=Math.max(800000,hkMin);hkMax=Math.min(864000,hkMax);
+        hkSouth=Math.max(800000,hkSouth);hkNorth=Math.min(848000,hkNorth);
+        if(hkMin>=hkMax||hkSouth>=hkNorth)return;
+      }
+      for(var easting=hkMin;easting<=hkMax;easting+=spacing){
+        drawHkLine(0,easting,hkSouth,hkNorth);
+      }
+      for(var northing=hkSouth;northing<=hkNorth;northing+=spacing){
+        drawHkLine(1,northing,hkMin,hkMax);
+      }
+      var cellSize=gridMode==='hkgcode'&&spacing===1000?2000:spacing;
+      var gridLabelStep=cellSize*gridStride(cellSize,gridMode==='hkgcode'?56:90);
+      for(var easting=floorGrid(hkMin,gridLabelStep);easting<hkMax;easting+=gridLabelStep){
+        for(var northing=floorGrid(hkSouth,gridLabelStep);northing<hkNorth;northing+=gridLabelStep){
+          var hkCentre=[easting+cellSize/2,northing+cellSize/2];
+          if(hkCentre[0]<hkMin||hkCentre[1]<hkSouth||hkCentre[0]>hkMax||hkCentre[1]>hkNorth)continue;
+          if(!hkMask.intersectsCoordinate(hkCentre))continue;
+          var wgsCentre=HKCoords.hk80ToWgs84(hkCentre);
+          var label='';
+          if(gridMode==='hkgcode'){
+            label=HKCoords.encodeHkgCode(hkCentre).slice(0,cellSize===100?4:2);
+          }
+          else label='E '+Math.round(hkCentre[0])+'\nN '+Math.round(hkCentre[1]);
+          addGridLabel(ol.proj.fromLonLat([wgsCentre[0],wgsCentre[1]]),label);
+        }
+      }
+    }
+  }
+
+  var gridDetailSelect=document.getElementById('grid-detail-select');
+  refreshGridOptions();onLanguageChange(refreshGridOptions);
+  gridDetailSelect.addEventListener('change',function(){
+    gridDetail=gridDetailSelect.value;
+    try{localStorage.setItem(GRID_DETAIL_KEY,gridDetail);}catch(err){}
+    redrawGrid();
+  });
+
+  document.querySelectorAll('[data-grid]').forEach(function(button){
+    button.setAttribute('aria-pressed',String(button.dataset.grid===gridMode));
+    button.addEventListener('click',function(){
+      var next=button.dataset.grid;
+      if(gridMode===button.dataset.grid)next='off';
+      gridMode=next;
+      refreshGridOptions();
+      document.querySelectorAll('[data-grid]').forEach(function(item){item.setAttribute('aria-pressed',String(item.dataset.grid===gridMode));});
+      try{localStorage.setItem(GRID_KEY,gridMode);}catch(err){}
+      redrawGrid();
+    });
+  });
+  map.on('moveend',redrawGrid);onLanguageChange(redrawGrid);requestAnimationFrame(redrawGrid);
 
   // ---------- Base map radio UI ----------
   var bmBox = document.getElementById('basemaps');
@@ -1378,13 +1679,25 @@
   map.on('singleclick',function(evt){
     popupContent.textContent='';var hits=0,hitLimit=false;
     map.forEachFeatureAtPixel(evt.pixel,function(feature,layer){
+      if(layer===borderLayer){
+        if(feature.get('feature_type')!=='marker')return;
+        var section=document.createElement('section'),heading=document.createElement('h4');
+        heading.textContent=t('boundary-point',{n:feature.get('point_no')});section.append(heading);
+        var description=feature.get('description');
+        var details=[feature.get('latitude_dms')+' · '+feature.get('longitude_dms')+' (WGS84)',t('boundary-note')];
+        if(description&&!/^北緯[\d.°′″]+、東經[\d.°′″]+$/.test(description))details.unshift(description);
+        details.forEach(function(value){
+          var paragraph=document.createElement('p');paragraph.textContent=value;section.append(paragraph);
+        });
+        popupContent.append(section);hits++;return;
+      }
       if(!layer||!layer.get('csdiWfsLabel'))return;
       if(hits>=10){hitLimit=true;return true;}
       var members=feature.get('features');
       if(members&&members.length>1)addPopupClusterNote(layer.get('csdiWfsLabel'),members.length);
       else addPopupAttributes(layer.get('csdiWfsLabel'),(members?members[0]:feature).getProperties());
       hits++;
-    },{hitTolerance:6,layerFilter:function(layer){return !!layer.get('csdiWfsLabel');}});
+    },{hitTolerance:6,layerFilter:function(layer){return layer===borderLayer||!!layer.get('csdiWfsLabel');}});
     if(hitLimit){var more=document.createElement('p');more.textContent=t('more-features');popupContent.append(more);}
     if(!hits){closePopup();return;}
     popup.hidden=false;popupOverlay.setPosition(evt.coordinate);
@@ -1393,6 +1706,20 @@
 
   // ---------- Map-centre coordinates (WGS84, MGRS, HK1980, HKGCode) ----------
   var coords=document.getElementById('coords'),crosshair=document.getElementById('map-crosshair');
+  var coordsToggle=document.getElementById('coords-toggle');
+  try{coords.classList.toggle('collapsed',localStorage.getItem('hkgeotiles-coords')==='hidden');}catch(err){}
+  function refreshCoordsToggle(){
+    var collapsed=coords.classList.contains('collapsed');
+    coordsToggle.setAttribute('aria-expanded',String(!collapsed));
+    coordsToggle.title=t(collapsed?'show-coords':'hide-coords');
+    coordsToggle.setAttribute('aria-label',coordsToggle.title);
+  }
+  coordsToggle.addEventListener('click',function(){
+    var collapsed=coords.classList.toggle('collapsed');
+    refreshCoordsToggle();
+    try{localStorage.setItem('hkgeotiles-coords',collapsed?'hidden':'visible');}catch(err){}
+  });
+  refreshCoordsToggle();onLanguageChange(refreshCoordsToggle);
   map.getViewport().append(crosshair,coords);
   function coordinateDirection(value,positive,negative){return HKCoords.formatSignedDegrees(value,positive,negative);}
   function updateCentreCoordinates(){
@@ -1557,6 +1884,7 @@
   var themeButtons=Array.from(document.querySelectorAll('[data-theme-choice]')),THEME_KEY='hkgeotiles-theme';
   function setTheme(theme,persist){
     theme=theme==='dark'?'dark':'light';document.documentElement.dataset.theme=theme;
+    gridLayer.changed();
     themeButtons.forEach(function(button){button.setAttribute('aria-pressed',String(button.dataset.themeChoice===theme));});
     if(persist){try{localStorage.setItem(THEME_KEY,theme);}catch(err){}}
   }
@@ -1599,6 +1927,31 @@
     });
   });
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.body.classList.contains('panel-open'))closeMobilePanel();});
+
+  var fullscreenButton=document.getElementById('tool-fullscreen'),fullscreenRoot=document.getElementById('app');
+  function currentFullscreen(){return document.fullscreenElement||document.webkitFullscreenElement||null;}
+  function refreshFullscreenChip(){
+    var active=currentFullscreen()===fullscreenRoot,label=document.getElementById('fullscreen-label'),icon=document.getElementById('fullscreen-icon');
+    fullscreenButton.setAttribute('aria-pressed',String(active));
+    label.dataset.i18n=active?'fullscreen-exit':'fullscreen';label.textContent=t(label.dataset.i18n);
+    fullscreenButton.dataset.i18nTitle=active?'fullscreen-exit-title':'fullscreen-title';
+    fullscreenButton.dataset.i18nAria=fullscreenButton.dataset.i18nTitle;
+    fullscreenButton.title=t(fullscreenButton.dataset.i18nTitle);fullscreenButton.setAttribute('aria-label',fullscreenButton.title);
+    icon.textContent=active?'↙':'⛶';
+  }
+  function toggleFullscreen(){
+    var request=fullscreenRoot.requestFullscreen||fullscreenRoot.webkitRequestFullscreen;
+    var exit=document.exitFullscreen||document.webkitExitFullscreen;
+    if(!request)return;
+    if(currentFullscreen()===fullscreenRoot){if(exit)exit.call(document);}
+    else request.call(fullscreenRoot);
+  }
+  if(fullscreenRoot.requestFullscreen||fullscreenRoot.webkitRequestFullscreen){
+    fullscreenButton.addEventListener('click',toggleFullscreen);
+    document.addEventListener('fullscreenchange',function(){refreshFullscreenChip();setTimeout(function(){map.updateSize();},50);});
+    document.addEventListener('webkitfullscreenchange',function(){refreshFullscreenChip();setTimeout(function(){map.updateSize();},50);});
+    onLanguageChange(refreshFullscreenChip);
+  }else fullscreenButton.closest('.fullscreen-chip').hidden=true;
 
   onLanguageChange(function(){
     renderBasemaps();renderGroups();renderCatalogueStatus();showSelected();renderDepartmentStatus();
