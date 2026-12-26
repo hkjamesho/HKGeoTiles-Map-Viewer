@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HK GeoTiles — CSDI WFS Map Viewer</title>
+<title>HK GeoTiles — CSDI WFS Map Viewer v1.2.1</title>
 <script>
   try{document.documentElement.dataset.theme=localStorage.getItem('hkgeotiles-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');}catch(e){document.documentElement.dataset.theme='light';}
 </script>
@@ -29,6 +29,7 @@
   .brand-logo{display:block;width:40px;height:40px;flex:0 0 auto;object-fit:contain;box-shadow:0 1px 3px rgba(70,20,20,.18)}
   .brand-copy{display:flex;align-items:baseline;gap:14px;min-width:0}
   header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:0;white-space:nowrap}
+  .app-version{display:inline-flex;align-items:center;margin-left:8px;padding:2px 7px;border:1px solid var(--border);border-radius:99px;background:var(--surface);color:var(--secondary);font-size:11px;font-weight:650;letter-spacing:.2px;vertical-align:2px}
   header p{margin:0;font-size:13px;color:var(--secondary);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .brand-copy{flex:1}
   .theme-chip{display:flex;align-items:center;gap:1px;padding:3px;border:1px solid var(--border);border-radius:99px;background:var(--soft);flex:0 0 auto}
@@ -220,7 +221,7 @@
   <header>
     <img class="brand-logo" src="assets/Hkgeotiles-logo-preview_(1).png" alt="香港圖磚 original red seal logo" width="40" height="40">
     <div class="brand-copy">
-      <h1>HK GeoTiles + CSDI</h1>
+      <h1>HK GeoTiles + CSDI<span class="app-version">v1.2.1</span></h1>
       <p>Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
     </div>
     <div class="theme-chip" role="group" aria-label="Interface theme">
