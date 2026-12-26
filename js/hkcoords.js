@@ -6,8 +6,8 @@
  * Proj4js applies +towgs84 rotations in the position-vector convention, so the
  * EPSG coordinate-frame rotation signs are reversed.
  *
- * Browser: <script src="hkcoords.js"></script> after proj4, then use HKCoords.
- * Node:    const HKCoords = require('./hkcoords.js'); require('proj4') must be installed.
+ * Browser: <script src="js/hkcoords.js"></script> after proj4, then use HKCoords.
+ * Node:    const HKCoords = require('./js/hkcoords.js'); require('proj4') must be installed.
  */
 (function (root, factory) {
   'use strict';

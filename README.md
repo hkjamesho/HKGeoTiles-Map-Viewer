@@ -29,7 +29,7 @@ On mobile, use the **Base maps**, **WMTS**, and **CSDI WFS** tabs to switch betw
 
 **HK border** toggles the supplied HKSAR boundary and 31 numbered reference points. Select a point for its description and WGS84 coordinates. The same closed line clips HK1980 and HKGCode grids even when hidden. The dataset combines an updated northern district outline with marine segments based on [State Council Order No. 221](https://www.basiclaw.gov.hk/filemanager/content/tc/files/basiclawtext/basiclawtext_doc9.pdf). It is a research display, not a certified survey. Points do not necessarily correspond to physical markers.
 
-This is a client-side web map: OpenLayers renders the map, and the browser requests map tiles and catalogue/WFS data directly from the configured services. Historic-map overlays use HK GeoTiles GeoServer WMTS; CSDI datasets are discovered through the CSDI catalogue and loaded from their WFS endpoints. There is no application server or account required. HKGCode search uses the Lands Department nested-grid centre. HK1980 latitude and longitude are not WGS84: the viewer converts the HK1980 grid to ITRF96/WGS84 with the Lands Department datum transformation before placing it on the map, and shows the two geographic positions separately. The reusable conversion is in [hkcoords.js](hkcoords.js) (`HKCoords` in the browser, or `require('./hkcoords.js')` in Node with `proj4` installed).
+This is a client-side web map: OpenLayers renders the map, and the browser requests map tiles and catalogue/WFS data directly from the configured services. Historic-map overlays use HK GeoTiles GeoServer WMTS; CSDI datasets are discovered through the CSDI catalogue and loaded from their WFS endpoints. There is no application server or account required. HKGCode search uses the Lands Department nested-grid centre. HK1980 latitude and longitude are not WGS84: the viewer converts the HK1980 grid to ITRF96/WGS84 with the Lands Department datum transformation before placing it on the map, and shows the two geographic positions separately. The reusable conversion is in [js/hkcoords.js](js/hkcoords.js) (`HKCoords` in the browser, or `require('./js/hkcoords.js')` in Node with `proj4` installed).
 
 CSDI WFS data may load in batches. When browser storage is available, downloaded batches are cached on that device for up to seven days, so the viewer can restore them on a later visit. The cache is local to the browser; it is not shared between devices. Internet access and availability of the upstream map and data services are required.
 
@@ -55,7 +55,7 @@ Then open <http://localhost:8000>. Serve the viewer over HTTP or HTTPS so the br
 - `js/coordinates.js` — map-centre readouts and collapsible coordinate panel
 - `js/tools.js` — location, search, measurement, bookmarks and sharing
 - `js/controls.js` — theme, sidebar, mobile navigation and fullscreen
-- `hkcoords.js` — shared HK1980, WGS84 and HKGCode conversions
+- `js/hkcoords.js` — shared HK1980, WGS84 and HKGCode conversions
 - `assets/` — original branding and other static assets
 - `docs/viewer-overview.svg` — illustrative diagram of the viewer interface
 
