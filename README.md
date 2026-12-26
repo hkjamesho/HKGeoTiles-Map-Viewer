@@ -25,7 +25,7 @@ On mobile, use the **Base maps**, **WMTS**, and **CSDI WFS** tabs to switch betw
 
 ## How it works
 
-This is a client-side web map: OpenLayers renders the map, and the browser requests map tiles and catalogue/WFS data directly from the configured services. Historic-map overlays use HK GeoTiles GeoServer WMTS; CSDI datasets are discovered through the CSDI catalogue and loaded from their WFS endpoints. There is no application server or account required.
+This is a client-side web map: OpenLayers renders the map, and the browser requests map tiles and catalogue/WFS data directly from the configured services. Historic-map overlays use HK GeoTiles GeoServer WMTS; CSDI datasets are discovered through the CSDI catalogue and loaded from their WFS endpoints. There is no application server or account required. HKGCode search uses the Lands Department nested-grid centre. HK1980 latitude and longitude are not WGS84: the viewer converts the HK1980 grid to ITRF96/WGS84 with the Lands Department datum transformation before placing it on the map, and shows the two geographic positions separately. The reusable conversion is in [hkcoords.js](hkcoords.js) (`HKCoords` in the browser, or `require('./hkcoords.js')` in Node with `proj4` installed).
 
 CSDI WFS data may load in batches. When browser storage is available, downloaded batches are cached on that device for up to seven days, so the viewer can restore them on a later visit. The cache is local to the browser; it is not shared between devices. Internet access and availability of the upstream map and data services are required.
 

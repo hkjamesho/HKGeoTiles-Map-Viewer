@@ -327,6 +327,7 @@
       <div class="coord-title">Map centre</div>
       <dl class="coord-grid">
         <dt>WGS84</dt><dd id="coord-wgs84">—</dd>
+        <dt>HK1980 °</dt><dd id="coord-hk1980-ll">—</dd>
         <dt>MGRS</dt><dd id="coord-mgrs">—</dd>
         <dt>HK1980</dt><dd id="coord-hk1980">—</dd>
         <dt>HKGCODE</dt><dd id="coord-hkgcode">—</dd>
@@ -353,14 +354,15 @@
 
 <script src="https://cdn.jsdelivr.net/npm/ol@10/dist/ol.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/proj4@2/dist/proj4.js"></script>
+<script src="hkcoords.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mgrs@2.0.0/dist/mgrs.min.js"></script>
 <script>
 (function(){
   'use strict';
 
-  // HK1980 Grid (EPSG:2326) for coordinate readout
-  proj4.defs('EPSG:2326', '+proj=tmerc +lat_0=22.31213333333334 +lon_0=114.1785555555556 +k=1 +x_0=836694.05 +y_0=819069.8 +ellps=intl +units=m +no_defs');
-  ol.proj.proj4.register(proj4);
+  // Map placement must use WGS84 from HKCoords, never HK1980 geographic degrees.
+  function hk80ToMap(point){return ol.proj.fromLonLat(HKCoords.hk80ToWgs84(point));}
+  function mapToHk80(coordinate){return HKCoords.wgs84ToHk80(ol.proj.toLonLat(coordinate));}
 
   var HK_CENTER = ol.proj.fromLonLat([114.1694, 22.3193]);
 
@@ -1249,26 +1251,16 @@
   // ---------- Map-centre coordinates (WGS84, MGRS, HK1980, HKGCode) ----------
   var coords=document.getElementById('coords'),crosshair=document.getElementById('map-crosshair');
   map.getViewport().append(crosshair,coords);
-  var HKG_ALPHABET='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-  function hkgCode(easting,northing){
-    if(!Number.isFinite(easting)||!Number.isFinite(northing)||easting<800000||northing<800000||easting>=864000||northing>=848000)return 'Outside HK coverage';
-    var east=easting-800000,north=northing-800000;
-    var eastL1=Math.floor(east/2000),northL1=Math.floor(north/2000);
-    east-=eastL1*2000;north-=northL1*2000;
-    var eastL2=Math.floor(east/100),northL2=Math.floor(north/100);
-    east-=eastL2*100;north-=northL2*100;
-    var eastL3=Math.floor(east/5),northL3=Math.floor(north/5);
-    return HKG_ALPHABET[eastL1]+HKG_ALPHABET[northL1]+HKG_ALPHABET[eastL2]+HKG_ALPHABET[northL2]+HKG_ALPHABET[eastL3]+HKG_ALPHABET[northL3];
-  }
-  function coordinateDirection(value,positive,negative){return Math.abs(value).toFixed(5)+'°'+(value>=0?positive:negative);}
+  function coordinateDirection(value,positive,negative){return HKCoords.formatSignedDegrees(value,positive,negative);}
   function updateCentreCoordinates(){
     var centre=map.getView().getCenter();if(!centre)return;
-    var lonlat=ol.proj.toLonLat(centre),hk=ol.proj.transform(centre,'EPSG:3857','EPSG:2326');
+    var lonlat=ol.proj.toLonLat(centre),hk=mapToHk80(centre),hkll=HKCoords.hk80ToGeographic(hk);
     document.getElementById('coord-wgs84').textContent=coordinateDirection(lonlat[1],'N','S')+', '+coordinateDirection(lonlat[0],'E','W');
+    document.getElementById('coord-hk1980-ll').textContent=coordinateDirection(hkll[1],'N','S')+', '+coordinateDirection(hkll[0],'E','W');
     try{document.getElementById('coord-mgrs').textContent=mgrs.forward(lonlat,5);}
     catch(err){document.getElementById('coord-mgrs').textContent='Unavailable';}
     document.getElementById('coord-hk1980').textContent='E '+Math.round(hk[0])+' · N '+Math.round(hk[1]);
-    document.getElementById('coord-hkgcode').textContent=hkgCode(hk[0],hk[1]);
+    document.getElementById('coord-hkgcode').textContent=HKCoords.encodeHkgCode(hk);
   }
   map.on('moveend',updateCentreCoordinates);
   requestAnimationFrame(updateCentreCoordinates);
@@ -1282,30 +1274,16 @@
     map.getView().animate({center:coordinate,zoom:Math.max(map.getView().getMinZoom(),zoom||Math.max(map.getView().getZoom(),15)),duration:500});
     if(label)setMapStatus(label);
   }
-  function normalizeHkgCode(code){return code.replace(/[\s-]/g,'').toUpperCase();}
-  function isHkgCode(code){var clean=normalizeHkgCode(code);return [2,4,6].includes(clean.length)&&/^[0-9ABCDEFGHJKMNPQRSTVWXYZ]+$/.test(clean);}
-  function decodeHkgCode(code){
-    var clean=normalizeHkgCode(code);
-    if(!isHkgCode(clean))throw new Error('Invalid HKGCode');
-    var values=Array.from(clean).map(function(character){return HKG_ALPHABET.indexOf(character);});
-    var size=clean.length===2?2000:clean.length===4?100:5;
-    var east=800000+values[0]*2000,north=800000+values[1]*2000;
-    if(clean.length>=4){east+=values[2]*100;north+=values[3]*100;}
-    if(clean.length===6){east+=values[4]*5;north+=values[5]*5;}
-    return [east+size/2,north+size/2];
-  }
   function coordinateCandidate(value){
     var input=value.trim().toUpperCase().replace(/[;,]+/g,' '),compact=input.replace(/[\s-]/g,'');
-    if([2,4,6].includes(compact.length)&&/^[0-9ABCDEFGHJKMNPQRSTVWXYZ]+$/.test(compact)){
-      var hk=decodeHkgCode(compact);return ol.proj.transform(hk,'EPSG:2326','EPSG:3857');
-    }
+    if(HKCoords.isHkgCode(compact))return hk80ToMap(HKCoords.decodeHkgCode(compact));
     try{var mgrsPoint=mgrs.toPoint(compact);if(Array.isArray(mgrsPoint))return ol.proj.fromLonLat(mgrsPoint);}catch(err){}
     var numbers=input.match(/[+-]?\d+(?:\.\d+)?/g);
     if(numbers&&numbers.length>=2){
       var first=Number(numbers[0]),second=Number(numbers[1]);
       var isHk=first>=700000&&second>=700000;
       var latlon=(!isHk&&Math.abs(first)<=90&&Math.abs(second)<=180)?[second,first]:(!isHk&&Math.abs(first)<=180&&Math.abs(second)<=90)?[first,second]:null;
-      if(isHk)return ol.proj.transform([first,second],'EPSG:2326','EPSG:3857');
+      if(isHk)return hk80ToMap([first,second]);
       if(latlon)return ol.proj.fromLonLat(latlon);
     }
     return null;
@@ -1317,10 +1295,11 @@
   }
   toolSearch.addEventListener('submit',async function(event){
     event.preventDefault();var query=searchInput.value.trim();if(!query)return;
-    if(isHkgCode(query)){
-      var hk80=decodeHkgCode(query),code=normalizeHkgCode(query),hk80Text='E '+Number(hk80[0].toFixed(1))+' · N '+Number(hk80[1].toFixed(1));
+    if(HKCoords.isHkgCode(query)){
+      var hk80=HKCoords.decodeHkgCode(query),code=HKCoords.normalizeHkgCode(query),wgs=HKCoords.hk80ToWgs84(hk80),hkll=HKCoords.hk80ToGeographic(hk80);
+      var hk80Text='E '+Number(hk80[0].toFixed(1))+' · N '+Number(hk80[1].toFixed(1));
       searchInput.value=hk80Text;
-      flyTo(ol.proj.transform(hk80,'EPSG:2326','EPSG:3857'),16,code+' → HK1980 '+hk80Text);
+      flyTo(hk80ToMap(hk80),16,code+' → HK1980 '+hk80Text+' → map WGS84 '+coordinateDirection(wgs[1],'N','S')+', '+coordinateDirection(wgs[0],'E','W')+' (HK1980 ° '+coordinateDirection(hkll[1],'N','S')+', '+coordinateDirection(hkll[0],'E','W')+' is a different datum)');
       return;
     }
     var coordinate=coordinateCandidate(query);

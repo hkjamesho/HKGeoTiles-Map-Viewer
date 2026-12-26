@@ -1,6 +1,6 @@
 FROM caddy:2.10-alpine
 
-COPY index.html README.md /srv/
+COPY index.html README.md hkcoords.js /srv/
 COPY assets /srv/assets
 
 EXPOSE 3000
