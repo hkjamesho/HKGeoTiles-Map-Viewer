@@ -10,7 +10,7 @@ Explore Hong Kong on a map that combines historic survey maps, town plans, and a
 
 ## How to use the viewer
 
-1. Open the [live demo](https://hkgeotiles-map.app). Drag to pan and scroll to zoom. Select a grid in the coordinate panel, or select the active grid or **Off** to hide it. Auto adjusts spacing for readability. HK1980 and MGRS use 10 km or 1 km cells. WGS84 uses 0.1° or 0.01° (about 1 km at the finest setting). [HKGCode](https://www.landsd.gov.hk/en/survey-mapping/hkgcode.html) shows two-character 2 km regions and switches to four-character 100 m sites (e.g. `K8FA`) around zoom 17. Select **100 m (XXXX)** for earlier detail. The 1 km guides are not a separate code level. The crosshair retains the full 5 m code.
+1. Open the [live demo](https://hkgeotiles-map.app). Drag to pan and scroll to zoom. Select a grid in the coordinate panel, or select the active grid or **Off** to hide it. Auto adjusts spacing for readability. HK1980 and MGRS use 10 km or 1 km cells. MGRS also switches to 100 m cells around zoom 17, or earlier with **100 m (KKXXXYYY)**. Labels such as `KK083709` show the square, easting and northing. Include the zone when searching (e.g. `50QKK083709`). WGS84 uses 0.1° or 0.01° (about 1 km at the finest setting). [HKGCode](https://www.landsd.gov.hk/en/survey-mapping/hkgcode.html) shows two-character 2 km regions and switches to four-character 100 m sites (e.g. `K8FA`) around zoom 17. Select **100 m (XXXX)** for earlier detail. The 1 km guides are not a separate code level. The crosshair retains the full 5 m code.
 2. Search for a Hong Kong place or enter WGS84, MGRS, HK1980, or HKGCode coordinates in the map search box. Use **My location** to mark a permitted device location without searching or moving the map. A live marker and accuracy show whether the device is on screen; **Show** pans to it only when you ask.
 3. Under **Base map**, choose a background: LandsD Basemap, LandsD Imagery, Esri World Topo, Esri World Imagery, or None (overlays only).
 4. Under **Overlays · hkgeotiles.app (WMTS)**, expand a group and check one or more historic maps or aerial photographs. Use global opacity, per-layer controls, ordering, and **All layers off**. Select **Refresh** to sync the available WMTS layers.
@@ -41,11 +41,21 @@ Serve the project directory with any static web server. For example:
 python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000>. An HTTP server is recommended instead of opening `index.html` directly because the viewer requests remote WMTS, CSDI catalogue, and WFS resources in the browser.
+Then open <http://localhost:8000>. Serve the viewer over HTTP or HTTPS so the browser can load its native ES modules and GeoJSON. No build step is required.
 
 ## Project structure
 
-- `index.html` — complete viewer markup, styles, and application logic
+- `index.html` — viewer markup, styles, theme bootstrap and library loading
+- `js/main.js` — module entry point and initialization order
+- `js/i18n.js` — translations, language preferences and refresh callbacks
+- `js/map.js` — OpenLayers map, basemaps, historic WMTS catalogue and layer controls
+- `js/grids.js` — coordinate grids, Hong Kong boundary, markers and clipping
+- `js/csdi.js` — CSDI search, WFS loading, caching, clustering and legend
+- `js/popup.js` — feature and boundary marker details
+- `js/coordinates.js` — map-centre readouts and collapsible coordinate panel
+- `js/tools.js` — location, search, measurement, bookmarks and sharing
+- `js/controls.js` — theme, sidebar, mobile navigation and fullscreen
+- `hkcoords.js` — shared HK1980, WGS84 and HKGCode conversions
 - `assets/` — original branding and other static assets
 - `docs/viewer-overview.svg` — illustrative diagram of the viewer interface
 
