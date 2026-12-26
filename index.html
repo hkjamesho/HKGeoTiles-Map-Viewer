@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HK GeoTiles — CSDI WFS Map Viewer</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10/ol.css">
+<style>
+  :root{
+    --text:#2C2C2B; --secondary:#7D7A75; --canvas:#FFFFFF; --soft:#F9F8F7;
+    --surface:#F0EFED; --border:#E6E5E3; --accent:#2783DE;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--text)}
+  #app{display:flex;flex-direction:column;height:100%}
+  header{
+    display:flex;align-items:baseline;gap:12px;padding:10px 16px;
+    background:var(--canvas);border-bottom:1px solid var(--border);flex:0 0 auto;
+  }
+  header h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
+  header p{margin:0;font-size:13px;color:var(--secondary)}
+  #main{display:flex;flex:1;min-height:0;position:relative}
+  #panel{
+    width:304px;flex:0 0 auto;overflow-y:auto;background:var(--soft);
+    border-right:1px solid var(--border);padding:16px;font-size:14px;
+  }
+  #panel h2{
+    font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--secondary);
+    margin:20px 0 8px;font-weight:650;
+  }
+  #panel h2:first-child{margin-top:0}
+  .card{background:var(--canvas);border:1px solid var(--border);border-radius:8px;padding:8px 10px}
+  .card + .card{margin-top:6px}
+  label.row{display:flex;align-items:center;gap:8px;padding:3px 0;cursor:pointer;line-height:1.35}
+  label.row input{accent-color:var(--accent);margin:0;flex:0 0 auto}
+  label.row span{min-width:0}
+  .badge{font-size:11px;color:var(--secondary);background:var(--surface);border-radius:99px;padding:1px 8px;margin-left:auto;white-space:nowrap}
+  details.group{margin-bottom:6px}
+  details.group summary{
+    cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;
+    font-weight:600;font-size:13px;padding:7px 10px;background:var(--canvas);
+    border:1px solid var(--border);border-radius:8px;
+  }
+  details.group summary::before{content:"\25B8";color:var(--secondary);font-size:11px;transition:transform .15s}
+  details.group[open] summary::before{transform:rotate(90deg)}
+  details.group .items{border:1px solid var(--border);border-top:none;border-radius:0 0 8px 8px;padding:4px 10px 8px;background:var(--canvas);margin-top:-6px;padding-top:12px}
+  .slider-row{display:flex;align-items:center;gap:10px;padding:6px 0}
+  .slider-row label{font-size:13px;flex:0 0 auto;color:var(--secondary);min-width:74px}
+  input[type=range]{flex:1;accent-color:var(--accent)}
+  .slider-val{font-size:12px;color:var(--secondary);min-width:36px;text-align:right}
+  .catalogue-status{font-size:12px;color:var(--secondary);line-height:1.45;margin:8px 0}
+  .catalogue-status button{font:inherit;color:var(--accent);background:none;border:0;padding:4px;cursor:pointer;text-decoration:underline}
+  .csdi-tabs{display:flex;gap:4px;margin-bottom:10px;border-bottom:1px solid var(--border)}
+  .csdi-tab{font:inherit;padding:8px 10px;color:var(--secondary);border:0;background:transparent;cursor:pointer;border-bottom:2px solid transparent}
+  .csdi-tab[aria-selected="true"]{color:var(--accent);border-color:var(--accent);font-weight:600}
+  .csdi-tab:focus-visible,.csdi-btn:focus-visible,.mobile-layer-tabs button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .csdi-select{width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--canvas);font:inherit}
+  .csdi-search{display:flex;gap:6px}
+  .csdi-search input{width:100%;min-width:0;border:1px solid var(--border);border-radius:6px;padding:8px;font:inherit;background:white}
+  .csdi-btn{border:1px solid var(--border);background:var(--canvas);border-radius:6px;padding:7px 9px;font:inherit;cursor:pointer;color:var(--text)}
+  .csdi-btn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .csdi-btn:disabled{opacity:.5;cursor:not-allowed}
+  .csdi-note{font-size:12px;line-height:1.45;color:var(--secondary);margin:7px 0}
+  .csdi-result{padding:8px 0;border-top:1px solid var(--border)}
+  .csdi-result strong{display:block;line-height:1.4;overflow-wrap:anywhere}
+  .csdi-result button{margin-top:6px}
+  .csdi-pager{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:8px}
+  .csdi-layer-status{font-size:11px;color:var(--secondary);margin:2px 0 8px 20px;overflow-wrap:anywhere}
+  .department-symbol{display:inline-flex;align-items:center;justify-content:center;min-width:18px;font-size:17px;font-weight:700;line-height:1}
+  .department-label{font-size:12px;color:var(--secondary);margin:2px 0 4px 20px;overflow-wrap:anywhere}
+  .csdi-types{padding:5px 0 0 4px}
+  #map{flex:1;min-width:0}
+  #panel-toggle{
+    display:none;position:absolute;top:12px;left:12px;z-index:40;border:1px solid var(--border);
+    background:var(--canvas);border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer;
+    box-shadow:0 1px 2px rgba(0,0,0,.05);
+  }
+  .feature-popup{position:absolute;bottom:12px;left:-160px;width:320px;max-width:calc(100vw - 32px);max-height:min(45vh,360px);overflow:auto;background:var(--canvas);border:1px solid var(--border);border-radius:8px;padding:12px;box-shadow:0 4px 16px rgba(0,0,0,.15);font-size:13px;z-index:60}
+  .feature-popup-close{float:right;border:0;background:transparent;font-size:20px;line-height:1;cursor:pointer;padding:0 4px;color:var(--secondary)}
+  .feature-popup h3{font-size:14px;margin:0 24px 8px 0;overflow-wrap:anywhere}
+  .feature-popup h4{font-size:13px;margin:12px 0 5px;overflow-wrap:anywhere}
+  .feature-popup dl{display:grid;grid-template-columns:minmax(70px,40%) 1fr;gap:4px 8px;margin:0}
+  .feature-popup dt{color:var(--secondary);overflow-wrap:anywhere}
+  .feature-popup dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+  .feature-popup p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+  .map-legend{position:absolute;top:12px;right:12px;z-index:20;width:260px;max-width:calc(100% - 32px);background:var(--canvas);border:1px solid var(--border);border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.10);font-size:13px;overflow:hidden}
+  .map-legend summary{cursor:pointer;font-weight:650;padding:11px 12px;min-height:44px;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .map-legend summary::after{content:'+';font-size:18px;color:var(--secondary)}
+  .map-legend[open] summary::after{content:'−'}
+  .map-legend summary:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+  .legend-body{border-top:1px solid var(--border);max-height:min(40vh,280px);overflow-y:auto;padding:6px 12px 10px}
+  .legend-columns,.legend-row{display:grid;grid-template-columns:minmax(0,1fr) 40px 40px;align-items:center;gap:4px}
+  .legend-columns{font-size:10px;color:var(--secondary);text-align:center;padding:3px 0 6px}
+  .legend-columns span:first-child{text-align:left}
+  .legend-row{padding:6px 0;border-top:1px solid var(--border)}
+  .legend-name{overflow-wrap:anywhere;line-height:1.3}
+  .legend-mark{display:flex;align-items:center;justify-content:center}
+  .legend-mark svg{width:24px;height:24px;display:block}
+  .mobile-layer-tabs{display:none}
+  #coords{
+    position:absolute;bottom:6px;left:8px;z-index:10;background:rgba(255,255,255,.92);
+    border:1px solid var(--border);border-radius:6px;padding:3px 8px;font-size:12px;color:var(--secondary);
+    font-variant-numeric:tabular-nums;pointer-events:none;
+  }
+  @media (max-width:760px){
+    #panel{position:absolute;inset:0 auto 58px 0;z-index:30;transform:translateX(-100%);transition:transform .2s;box-shadow:0 4px 12px rgba(0,0,0,.08)}
+    body.panel-open #panel{transform:none}
+    #panel-toggle{display:none}
+    .mobile-layer-tabs{display:flex;position:absolute;bottom:0;left:0;right:0;height:58px;z-index:50;background:var(--canvas);border-top:1px solid var(--border)}
+    .mobile-layer-tabs button{flex:1;border:0;background:transparent;color:var(--secondary);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:8px 2px;min-width:0}
+    .mobile-layer-tabs button[aria-pressed="true"]{color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
+    body[data-mobile-panel="base"] .mobile-panel-section:not(#base-section),
+    body[data-mobile-panel="wmts"] .mobile-panel-section:not(#wmts-section),
+    body[data-mobile-panel="csdi"] .mobile-panel-section:not(#csdi-section){display:none}
+    #coords{bottom:64px;max-width:calc(100% - 16px);font-size:11px}
+    .ol-scale-line{bottom:64px}
+    header p{display:none}
+    .map-legend{width:220px;top:8px;right:8px}
+    .legend-body{max-height:32vh}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>HK GeoTiles + CSDI</h1>
+    <p>Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
+  </header>
+  <div id="main">
+    <button id="panel-toggle" aria-label="Toggle layer panel">&#8801; Layers</button>
+    <aside id="panel" aria-label="Layer panel">
+      <section id="base-section" class="mobile-panel-section">
+      <h2>Base map</h2>
+      <div class="card" id="basemaps"></div>
+      </section>
+
+      <section id="wmts-section" class="mobile-panel-section">
+      <h2>Overlays &middot; hkgeotiles.app (WMTS)</h2>
+      <div class="card slider-row">
+        <label for="opacity">Opacity</label>
+        <input type="range" id="opacity" min="0" max="100" value="85">
+        <span class="slider-val" id="opacity-val">85%</span>
+      </div>
+      <p class="catalogue-status"><span id="catalogue-status" role="status" aria-live="polite">Checking for new layers…</span> <button type="button" id="refresh-layers">Refresh</button></p>
+      <div id="overlay-groups" style="margin-top:8px"></div>
+      </section>
+      <section id="csdi-section" class="mobile-panel-section">
+      <h2>CSDI WFS layers</h2>
+      <div class="card" id="csdi-selected-box" hidden style="margin-top:8px">
+        <strong>Selected CSDI layers</strong>
+        <div id="csdi-selected"></div>
+        <p class="csdi-note">Each department has its own colour, point shape and line pattern. WFS batches are saved on this device for up to 7 days when browser storage is available.</p>
+      </div>
+      <div class="card">
+        <div class="csdi-tabs" role="tablist" aria-label="CSDI browsing mode">
+          <button class="csdi-tab" id="csdi-tab-search" type="button" role="tab" aria-selected="true" aria-controls="csdi-search-panel" tabindex="0">Search</button>
+          <button class="csdi-tab" id="csdi-tab-departments" type="button" role="tab" aria-selected="false" aria-controls="csdi-departments-panel" tabindex="-1">Departments</button>
+        </div>
+        <div id="csdi-search-panel" role="tabpanel" aria-labelledby="csdi-tab-search">
+        <form id="csdi-search-form" class="csdi-search" role="search">
+          <input id="csdi-query" type="search" aria-label="Search CSDI datasets" placeholder="Search datasets" required>
+          <button class="csdi-btn" type="submit">Search</button>
+        </form>
+        <p class="csdi-note">Search the CSDI catalogue, then choose WFS layers. Features stay visible at all zoom levels.</p>
+        <p id="csdi-search-status" class="csdi-note" role="status" aria-live="polite"></p>
+        <div id="csdi-results"></div>
+        <div class="csdi-pager" id="csdi-pager" hidden>
+          <button class="csdi-btn" type="button" id="csdi-prev">Previous</button><span class="csdi-note" id="csdi-page"></span><button class="csdi-btn" type="button" id="csdi-next">Next</button>
+        </div>
+        </div>
+        <div id="csdi-departments-panel" role="tabpanel" aria-labelledby="csdi-tab-departments" hidden>
+          <p class="csdi-note">Browse WFS datasets by the department or data provider listed in CSDI.</p>
+          <p class="csdi-note" id="csdi-dept-status" role="status" aria-live="polite"></p>
+          <select id="csdi-dept-select" class="csdi-select" aria-label="Choose a department" disabled><option>Loading departments…</option></select>
+          <div id="csdi-dept-results"></div>
+        </div>
+      </div>
+      </section>
+      <p style="font-size:12px;color:var(--secondary);line-height:1.5;margin-top:14px">
+        Tile layers served by <a href="https://hkgeotiles.app" target="_blank" rel="noopener">hkgeotiles.app</a> GeoServer (WMTS).
+        Base maps &copy; Lands Department, HKSAR Government; Esri.
+      </p>
+    </aside>
+    <div id="map"></div>
+    <div id="coords"></div>
+    <details id="map-legend" class="map-legend" open hidden>
+      <summary>Department legend</summary>
+      <div class="legend-body">
+        <div class="legend-columns" aria-hidden="true"><span>Department</span><span>Point</span><span>Area</span></div>
+        <div id="legend-entries"></div>
+      </div>
+    </details>
+    <div id="feature-popup" class="feature-popup" role="dialog" aria-label="Map feature information" hidden>
+      <button id="feature-popup-close" class="feature-popup-close" type="button" aria-label="Close feature information">×</button>
+      <h3>Feature information</h3><div id="feature-popup-content"></div>
+    </div>
+    <nav class="mobile-layer-tabs" aria-label="Map layers">
+      <button type="button" data-panel="base" aria-controls="panel" aria-pressed="false">Base maps</button>
+      <button type="button" data-panel="wmts" aria-controls="panel" aria-pressed="false">WMTS</button>
+      <button type="button" data-panel="csdi" aria-controls="panel" aria-pressed="false">CSDI WFS</button>
+    </nav>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/ol@10/dist/ol.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/proj4@2/dist/proj4.js"></script>
+<script>
+(function(){
+  'use strict';
+
+  // HK1980 Grid (EPSG:2326) for coordinate readout
+  proj4.defs('EPSG:2326', '+proj=tmerc +lat_0=22.31213333333334 +lon_0=114.1785555555556 +k=1 +x_0=836694.05 +y_0=819069.8 +ellps=intl +units=m +no_defs');
+  ol.proj.proj4.register(proj4);
+
+  var HK_CENTER = ol.proj.fromLonLat([114.1694, 22.3193]);
+
+  // ---------- Base maps ----------
+  var basemaps = [
+    { id:'landsd', name:'LandsD Basemap', src:function(){ return new ol.source.XYZ({
+        url:'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/basemap/WGS84/{z}/{x}/{y}.png',
+        maxZoom:20, attributions:'\u00A9 Lands Department, HKSAR Government' });} },
+    { id:'landsd-img', name:'LandsD Imagery', src:function(){ return new ol.source.XYZ({
+        url:'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/imagery/WGS84/{z}/{x}/{y}.png',
+        maxZoom:20, attributions:'\u00A9 Lands Department, HKSAR Government' });} },
+    { id:'esri-topo', name:'Esri World Topo', src:function(){ return new ol.source.XYZ({
+        url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        maxZoom:19, attributions:'Tiles \u00A9 Esri \u2014 Source: Esri, USGS, NOAA' });} },
+    { id:'esri', name:'Esri World Imagery', src:function(){ return new ol.source.XYZ({
+        url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        maxZoom:19, attributions:'Tiles \u00A9 Esri \u2014 Source: Esri, Maxar, Earthstar Geographics' });} },
+    { id:'none', name:'None (overlays only)', src:null }
+  ];
+
+  // ---------- hkgeotiles WMTS overlay catalogue ----------
+  var WMTS_URL = 'https://hkgeotiles.app/geoserver/gwc/service/wmts';
+  function makeWmtsGrid(maxZ){
+    return new ol.tilegrid.WMTS({
+      origin: [-20037508.342789244, 20037508.342789244],
+      resolutions: Array.from({length:maxZ+1}, function(_,z){ return 156543.03392804097 / Math.pow(2,z); }),
+      matrixIds:   Array.from({length:maxZ+1}, function(_,z){ return String(z); })
+    });
+  }
+
+  // [wmts layer id, label, minZ, maxZ, defaultOn?]
+  var groups = [
+    { name:'Historic Survey Maps', open:true, layers:[
+      ['ffbdcef695b26703','HG11 (1892)',1,20],
+      ['a4adad38458aff63','HD12A (1904)',0,20],
+      ['65d8bb53b3b6e473','HG05A (1918)',2,20],
+      ['290d78a0929aeb56','HG36 (1938)',1,20],
+      ['6f84ebb0783e5cf4','HD30 (1947)',0,20],
+      ['642c8ccfd182a9ce','HD28 (1947)',0,20],
+      ['b3ea98cc8b90497a','HG13 (1954)',0,20],
+      ['037ca05f6a9f87b7','HG41 (1958)',1,20],
+      ['3f51707fd26bb7a3','HD25 (1963)',1,20],
+      ['2817662c503bd457','HE08 (1970)',0,20,true]
+    ]},
+    { name:'Victoria & Early City Plans', layers:[
+      ['59b81de772b9b145','City of Victoria (1889)',1,20],
+      ['7736e94939242aad','Victoria (1889)',1,20],
+      ['63a248e13d15313a','Victoria (1897)',1,20],
+      ['41be0dee7a2d1bf0','HH45 1897 Hong Kong Map',10,20],
+      ['c8b896d71a7bf759','OLD600 1:600 (1922)',0,20],
+      ['d081e553c4657c13','OLD600 1:600 PNG (1922)',0,20]
+    ]},
+    { name:'Aerial Photos (DOP1000)', layers:[
+      ['3aee2d450cac12d9','DOP1000 (1963)',0,20],
+      ['4d3e08d545fcad06','DOP1000 (1976)',0,20],
+      ['77431ee682d0bb4d','DOP1000 (1982P)',10,20]
+    ]},
+    { name:'Urban Town Plans', layers:[
+      ['182a37c51e3119a9','Hong Kong Island (2001)',10,18],
+      ['43896dccb12e469f','Tuen Mun & Yuen Long (1999)',10,18],
+      ['494cdbab074c6e13','Tuen Mun & Yuen Long (2002)',10,18],
+      ['e75c7f75fb8834ff','Tuen Mun & Yuen Long (2004)',10,18],
+      ['cfc72fe760e3bb01','Tuen Mun & Yuen Long (2011)',10,18],
+      ['da4b3c6e428961f1','NT North & Tai Po (2002)',10,18],
+      ['7fb9ad477bf1845d','NT North & Tai Po (2007)',10,18],
+      ['a589b979066b18c2','NT North & Tai Po (2012)',10,18],
+      ['f3e60a5e10b45c22','Sha Tin & Ma On Shan (2001)',10,18],
+      ['fb94f4e2c8951cb7','Sha Tin & Ma On Shan (2007)',10,18],
+      ['f43c05ef27c10d32','Sha Tin & Ma On Shan (2013)',10,18],
+      ['49d7a4eec40cc6bc','Sai Kung & Tseung Kwan O (2003)',10,18],
+      ['5dc2ab8a79ae9080','Sai Kung & Tseung Kwan O (2008)',10,18],
+      ['5d0a118277f7a1eb','Tsuen Wan / Kwai Tsing / Lantau (2002)',10,18],
+      ['a7bf23285897aab2','Tsuen Wan / Kwai Tsing / Lantau (2008)',10,18]
+    ]},
+    { name:'iB Series', layers:[
+      ['3fcd5faea44ed75a','iB10000',10,18],
+      ['81569b9630b3436e','iB20000',10,18]
+    ]},
+    { name:'Aerial Photos (DOP5000)', layers:[
+      ['d8e7ac3d6a7a3fd8','DOP5000 (1982)',10,18],
+      ['5aad7c9f661680ab','DOP5000 (2023)',10,19],
+      ['691c26035b720992','TDOP (2025)',10,18]
+    ]}
+  ];
+
+  var baseLayers = basemaps.map(function(b, i){
+    return new ol.layer.Tile({
+      source: b.src ? b.src() : null,
+      visible: i === 0,
+      zIndex: 0,
+      properties: { baseId: b.id }
+    });
+  });
+
+  var overlayLayers = [];
+  function createOverlay(l){
+    var id = l[0], title = l[1], minZ = l[2], maxZ = l[3], on = !!l[4];
+    var layer = new ol.layer.Tile({
+      source: new ol.source.WMTS({
+        url: WMTS_URL, layer: id, matrixSet: 'GoogleMapsCompatible',
+        format: 'image/png', style: 'default', version: '1.0.0',
+        tileGrid: makeWmtsGrid(maxZ), crossOrigin: 'anonymous',
+        attributions: 'hkgeotiles.app'
+      }),
+      visible: on, opacity: Number(document.getElementById('opacity').value) / 100,
+      minZoom: minZ, maxZoom: 22.999, zIndex: 10 + overlayLayers.length,
+      properties: { overlayId: id, title: title }
+    });
+    overlayLayers.push(layer);
+    l[5] = layer;
+    return layer;
+  }
+  groups.forEach(function(g){ g.layers.forEach(createOverlay); });
+
+  var map = new ol.Map({
+    target: 'map',
+    layers: baseLayers.concat(overlayLayers),
+    view: new ol.View({
+      center: HK_CENTER,
+      zoom: 11,
+      minZoom: 8,
+      maxZoom: 22,
+      extent: ol.proj.transformExtent([111.5, 20.9, 116.8, 23.9], 'EPSG:4326', 'EPSG:3857')
+    }),
+    controls: ol.control.defaults.defaults().extend([
+      new ol.control.ScaleLine({units:'metric'})
+    ])
+  });
+
+  // ---------- Base map radio UI ----------
+  var bmBox = document.getElementById('basemaps');
+  basemaps.forEach(function(b, i){
+    var lab = document.createElement('label');
+    lab.className = 'row';
+    var inp = document.createElement('input');
+    inp.type = 'radio'; inp.name = 'basemap'; inp.checked = (i === 0);
+    inp.addEventListener('change', function(){
+      baseLayers.forEach(function(bl){ bl.setVisible(bl.get('baseId') === b.id); });
+      map.render();
+    });
+    var sp = document.createElement('span'); sp.textContent = b.name;
+    lab.append(inp, sp);
+    bmBox.append(lab);
+  });
+
+  // ---------- Overlay checkbox UI ----------
+  var groupBox = document.getElementById('overlay-groups');
+  function renderGroups(){
+    var openNames = new Set(Array.from(groupBox.querySelectorAll('details[open]')).map(function(d){return d.dataset.group;}));
+    var firstRender = !groupBox.children.length;
+    groupBox.textContent = '';
+    groups.forEach(function(g){
+    var det = document.createElement('details');
+    det.className = 'group'; det.dataset.group = g.name;
+    if ((firstRender && g.open) || openNames.has(g.name)) det.open = true;
+    var sum = document.createElement('summary');
+    var sumText = document.createElement('span');
+    sumText.textContent = g.name;
+    var count = document.createElement('span');
+    count.className = 'badge';
+    sum.append(sumText, count);
+    det.append(sum);
+    var items = document.createElement('div');
+    items.className = 'items';
+    g.layers.forEach(function(l){
+      var title = l[1], minZ = l[2], maxZ = l[3], layer = l[5], on = layer.getVisible();
+      var lab = document.createElement('label');
+      lab.className = 'row';
+      var inp = document.createElement('input');
+      inp.type = 'checkbox'; inp.checked = on;
+      inp.addEventListener('change', function(){
+        layer.setVisible(inp.checked);
+        updateCount();
+      });
+      var sp = document.createElement('span'); sp.textContent = title;
+      var zr = document.createElement('span'); zr.className = 'badge';
+      zr.textContent = 'z' + minZ + '\u2013' + maxZ;
+      lab.append(inp, sp, zr);
+      items.append(lab);
+    });
+    det.append(items);
+    groupBox.append(det);
+    function updateCount(){
+      var n = g.layers.filter(function(l){ return l[5].getVisible(); }).length;
+      count.textContent = n ? n + ' on' : '';
+    }
+    updateCount();
+    });
+  }
+  renderGroups();
+
+  // Keep the curated catalogue available offline, then append newly published
+  // compatible layers by their unique WMTS identifiers.
+  var status = document.getElementById('catalogue-status');
+  var refresh = document.getElementById('refresh-layers');
+  function direct(node, name){ return Array.from(node.children).filter(function(c){return c.localName === name;}); }
+  function text(node, name){ var n = direct(node, name)[0]; return n ? n.textContent.trim() : ''; }
+  function classify(title){
+    if (/^(?:WebP|PNG)-HIST-/i.test(title)) return 'Historic Survey Maps';
+    if (/^(?:WebP|PNG)-UrbanTown-/i.test(title)) return 'Urban Town Plans';
+    if (/^(?:WebP|PNG)-DOP1000-/i.test(title)) return 'Aerial Photos (DOP1000)';
+    if (/^(?:WebP|PNG)-(?:DOP5000|TDOP)-/i.test(title)) return 'Aerial Photos (DOP5000)';
+    if (/^(?:WebP|PNG)-iB(?:1000|5000|10000|20000)(?:-|$)/i.test(title)) return 'iB Series';
+    if (/^(?:WebP|PNG)-(?:City.of.Victoria|HM-Victoria|OLD600|HH45)/i.test(title)) return 'Victoria & Early City Plans';
+    return 'Other layers';
+  }
+  function friendlyTitle(title){
+    return title.replace(/^(?:WebP|PNG)-/i, '').replace(/-Z\d+-Z\d+$/i, '')
+      .replace(/^(?:HIST|UrbanTown)-/i, '').replace(/_/g, ' ').replace(/-+/g, ' ')
+      .replace(/\s+/g, ' ').trim().replace(/\s((?:18|19|20)\d{2}[A-Za-z]?)$/, ' ($1)') || title;
+  }
+  async function fetchWithTimeout(url, options, timeoutMs){
+    options=options||{};timeoutMs=timeoutMs||30000;
+    var controller=new AbortController(),timedOut=false,externalSignal=options.signal;
+    var abortExternal=function(){controller.abort();};
+    if(externalSignal){
+      if(externalSignal.aborted)controller.abort();
+      else externalSignal.addEventListener('abort',abortExternal,{once:true});
+    }
+    var timer=setTimeout(function(){timedOut=true;controller.abort();},timeoutMs);
+    try {
+      var requestOptions=Object.assign({},options,{signal:controller.signal});
+      return await fetch(url,requestOptions);
+    } catch (err) {
+      if(timedOut)throw new Error('Request timed out after '+Math.round(timeoutMs/1000)+' seconds');
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      if(externalSignal)externalSignal.removeEventListener('abort',abortExternal);
+    }
+  }
+  async function refreshCatalogue(){
+    refresh.disabled = true;
+    status.textContent = 'Checking for new layers…';
+    try {
+      var response = await fetchWithTimeout(WMTS_URL + '?SERVICE=WMTS&REQUEST=GetCapabilities', {cache:'no-store'});
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      var xml = new DOMParser().parseFromString(await response.text(), 'application/xml');
+      if (xml.querySelector('parsererror')) throw new Error('Invalid capabilities');
+      var contents = Array.from(xml.getElementsByTagNameNS('*','Contents'))[0];
+      if (!contents) throw new Error('Missing catalogue');
+      var known = new Set(overlayLayers.map(function(l){return l.get('overlayId');}));
+      var added = 0;
+      direct(contents,'Layer').forEach(function(entry){
+        var id = text(entry,'Identifier'), title = text(entry,'Title');
+        if (!id || !title || known.has(id)) return;
+        var link = direct(entry,'TileMatrixSetLink').find(function(n){return text(n,'TileMatrixSet') === 'GoogleMapsCompatible';});
+        if (!link || !direct(entry,'Format').some(function(n){return n.textContent.trim() === 'image/png';}) ||
+            !direct(entry,'Style').some(function(n){return text(n,'Identifier') === 'default';})) return;
+        var limits = direct(link,'TileMatrixSetLimits')[0];
+        var levels = limits ? direct(limits,'TileMatrixLimits').map(function(n){return text(n,'TileMatrix');}).filter(function(z){return /^\d+$/.test(z);}).map(Number) : [];
+        if (!levels.length) {
+          var matrixSet = direct(contents,'TileMatrixSet').find(function(n){ return text(n,'Identifier') === 'GoogleMapsCompatible'; });
+          levels = matrixSet ? direct(matrixSet,'TileMatrix').map(function(n){return text(n,'Identifier');}).filter(function(z){return /^\d+$/.test(z);}).map(Number) : [];
+        }
+        // Unsupported matrix identifiers are skipped rather than guessed.
+        if (!levels.length) return;
+        var minZ = Math.min.apply(null,levels), maxZ = Math.max.apply(null,levels);
+        if (minZ < 0 || maxZ > 30) return;
+        var groupName = classify(title);
+        var group = groups.find(function(g){return g.name === groupName;});
+        if (!group){ group = {name:groupName, layers:[]}; groups.push(group); }
+        var row = [id, friendlyTitle(title), minZ, maxZ, false];
+        group.layers.push(row);
+        map.addLayer(createOverlay(row));
+        known.add(id); added++;
+      });
+      if (added) renderGroups();
+      status.textContent = added ? 'Added ' + added + ' new layer' + (added === 1 ? '' : 's') + '.' : 'Layer list is up to date.';
+    } catch (err) {
+      status.textContent = 'Could not check for new layers. Existing layers are still available.';
+      console.warn('WMTS catalogue refresh failed:', err);
+    } finally { refresh.disabled = false; }
+  }
+  refresh.addEventListener('click', refreshCatalogue);
+  refreshCatalogue();
+
+  // ---------- Opacity ----------
+  var opSlider = document.getElementById('opacity');
+  var opVal = document.getElementById('opacity-val');
+  opSlider.addEventListener('input', function(){
+    var v = opSlider.value / 100;
+    opVal.textContent = opSlider.value + '%';
+    overlayLayers.forEach(function(l){ l.setOpacity(v); });
+  });
+
+  // ---------- CSDI catalogue and WFS vector overlays ----------
+  // Catalogue links are accepted only from CSDI's own WFS service endpoint.
+  var csdiState = { query:'', start:1, pageSize:10, next:0, selected:new Map(), searchSeq:0 };
+  var HK_WFS_BBOX = '22.1,113.75,22.6,114.55'; // WFS 2.0 EPSG:4326: latitude, longitude
+  // Large layers load viewport tiles instead of the whole Hong Kong bbox.
+  var HK_LAT0=22.1,HK_LON0=113.75,HK_LAT1=22.6,HK_LON1=114.55,TILE_DEG=0.05;
+  var HK_TILE_ROWS=Math.ceil((HK_LAT1-HK_LAT0)/TILE_DEG),HK_TILE_COLS=Math.ceil((HK_LON1-HK_LON0)/TILE_DEG),HK_TILE_COUNT=HK_TILE_ROWS*HK_TILE_COLS;
+  var LARGE_WFS_THRESHOLD=20000;
+  var csdiResults = document.getElementById('csdi-results');
+  var csdiStatus = document.getElementById('csdi-search-status');
+  var selectedBox = document.getElementById('csdi-selected-box');
+  var selectedList = document.getElementById('csdi-selected');
+  // Assign each CSDI data provider a consistent, distinct visual key for this session.
+  // Different shapes and line patterns provide cues beyond colour alone.
+  var departmentStyles=new Map(),usedDepartmentHues=[];
+  function styleForDepartment(department){
+    if(departmentStyles.has(department))return departmentStyles.get(department);
+    var hash=2166136261;for(var i=0;i<department.length;i++){hash^=department.charCodeAt(i);hash=Math.imul(hash,16777619);}hash=hash>>>0;
+    var base=hash%360,hue=base,minGap=Math.max(1,Math.min(16,Math.floor(250/(usedDepartmentHues.length+1))));
+    var found=false;
+    for(var gap=minGap;gap>=1 && !found;gap--){for(var j=0;j<360;j++){
+      var candidate=(base+j*137)%360;
+      if(usedDepartmentHues.every(function(h){var d=Math.abs(h-candidate);return Math.min(d,360-d)>=gap;})){hue=candidate;found=true;break;}
+    }}
+    usedDepartmentHues.push(hue);
+    var color='hsl('+hue+', 72%, 36%)',fill='hsla('+hue+', 72%, 42%, 0.23)';
+    var shape=(hash>>>9)%6,symbols=['●','▲','◆','■','⬟','★'];
+    var pointOptions={radius:7,fill:new ol.style.Fill({color:color}),stroke:new ol.style.Stroke({color:'#ffffff',width:1.7})};
+    var point;
+    if(shape===0) point=new ol.style.Circle(pointOptions);
+    else {pointOptions.points=shape===1?3:shape===4?5:shape===5?5:4;
+      if(shape===2)pointOptions.angle=0;else if(shape===3)pointOptions.angle=Math.PI/4;
+      if(shape===5)pointOptions.radius2=3.2;
+      point=new ol.style.RegularShape(pointOptions);
+    }
+    var patterns=[[],[8,3],[3,3],[10,3,2,3]];
+    var style=new ol.style.Style({stroke:new ol.style.Stroke({color:color,width:2.6,lineDash:patterns[(hash>>>18)%patterns.length]}),fill:new ol.style.Fill({color:fill}),image:point});
+    var result={style:style,color:color,fill:fill,shape:shape,lineDash:patterns[(hash>>>18)%patterns.length],symbol:symbols[shape]};departmentStyles.set(department,result);return result;
+  }
+  // Legend reflects the styles of departments with selected WFS layers.
+  var legend=document.getElementById('map-legend'),legendEntries=document.getElementById('legend-entries');
+  function svgNode(tag,attributes){var n=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.keys(attributes).forEach(function(k){n.setAttribute(k,attributes[k]);});return n;}
+  function legendIcon(style,point){
+    var svg=svgNode('svg',{viewBox:'0 0 24 24','aria-hidden':'true',focusable:'false'});
+    if(!point){
+      var attrs={x:'1.5',y:'5',width:'21',height:'14',fill:style.fill,stroke:style.color,'stroke-width':'2.6'};
+      if(style.lineDash.length)attrs['stroke-dasharray']=style.lineDash.join(' ');
+      svg.append(svgNode('rect',attrs));
+    }else if(style.shape===0){svg.append(svgNode('circle',{cx:'12',cy:'12',r:'7',fill:style.color,stroke:'#fff','stroke-width':'1.7'}));}
+    else{
+      var shape=style.shape,count=shape===1?3:shape===4||shape===5?5:4,angle=shape===3?Math.PI/4:0,vertices=shape===5?count*2:count,pts=[];
+      for(var i=0;i<vertices;i++){var radius=shape===5&&i%2?3.2:7,a=angle-Math.PI/2+2*Math.PI*i/vertices;pts.push((12+radius*Math.cos(a)).toFixed(2)+','+(12+radius*Math.sin(a)).toFixed(2));}
+      svg.append(svgNode('polygon',{points:pts.join(' '),fill:style.color,stroke:'#fff','stroke-width':'1.7','stroke-linejoin':'round'}));
+    }
+    var span=document.createElement('span');span.className='legend-mark';span.append(svg);return span;
+  }
+  function updateMapLegend(){
+    var departments=new Map();csdiState.selected.forEach(function(item){departments.set(item.department,item.departmentStyle);});
+    legend.hidden=departments.size===0;legendEntries.textContent='';
+    Array.from(departments.keys()).sort(function(a,b){return a.localeCompare(b);}).forEach(function(name){
+      var row=document.createElement('div');row.className='legend-row';
+      var label=document.createElement('span');label.className='legend-name';label.textContent=name;
+      var point=legendIcon(departments.get(name),true),area=legendIcon(departments.get(name),false);
+      point.setAttribute('aria-label','Point style');area.setAttribute('aria-label','Area style');row.append(label,point,area);legendEntries.append(row);
+    });
+  }
+  function localText(node,name){var child=direct(node,name)[0];return child ? child.textContent.trim() : '';}
+  function safeWfs(value){
+    try {var u=new URL(value); if(u.protocol!=='https:'||u.hostname!=='portal.csdi.gov.hk'||!/^\/server\/services\/common\/[^/]+\/MapServer\/WFSServer\/?$/i.test(u.pathname)) return null; u.search='';u.hash='';return u.toString();}catch(e){return null;}
+  }
+  // Cache each WFS batch and its checkpoint together in IndexedDB.
+  // A cache expires 7 days after its first download, not after each access.
+  var WFS_CACHE_TTL=7*24*60*60*1000,cacheDbPromise=null;
+  function openWfsCache(){
+    if(cacheDbPromise)return cacheDbPromise;
+    cacheDbPromise=new Promise(function(resolve,reject){
+      if(!window.indexedDB){reject(new Error('IndexedDB unavailable'));return;}
+      var request=indexedDB.open('hkgeotiles-csdi-wfs-v1',1);
+      request.onupgradeneeded=function(){var db=request.result;db.createObjectStore('layers',{keyPath:'key'});var chunks=db.createObjectStore('chunks',{keyPath:['key','start']});chunks.createIndex('layerKey','key',{unique:false});};
+      request.onsuccess=function(){var db=request.result;db.onversionchange=function(){db.close();cacheDbPromise=null;};resolve(db);};
+      request.onerror=function(){reject(request.error||new Error('IndexedDB unavailable'));};
+      request.onblocked=function(){reject(new Error('IndexedDB upgrade blocked'));};
+    });return cacheDbPromise;
+  }
+  function cacheRequest(store,key){return openWfsCache().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction(store,'readonly'),req=tx.objectStore(store).get(key);req.onsuccess=function(){resolve(req.result||null);};req.onerror=function(){reject(req.error);};});});}
+  function cacheDelete(key){return openWfsCache().then(function(db){return new Promise(function(resolve,reject){
+    var tx=db.transaction(['layers','chunks'],'readwrite'),chunks=tx.objectStore('chunks'),index=chunks.index('layerKey');tx.objectStore('layers').delete(key);
+    var cur=index.openKeyCursor(IDBKeyRange.only(key));cur.onsuccess=function(){var c=cur.result;if(c){chunks.delete(c.primaryKey);c.continue();}};
+    tx.oncomplete=function(){resolve();};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Cache delete failed'));};
+  });});}
+  function cacheSave(item,chunk){return openWfsCache().then(function(db){return new Promise(function(resolve,reject){
+    var tx=db.transaction(['layers','chunks'],'readwrite');
+    if(chunk)tx.objectStore('chunks').put({key:item.cacheKey,start:chunk.start,features:chunk.features});
+    tx.objectStore('layers').put({key:item.cacheKey,createdAt:item.cacheCreated,expiresAt:item.cacheCreated+WFS_CACHE_TTL,mode:item.mode||'full',nextIndex:item.nextIndex,loaded:item.loaded,total:item.total,countChecked:item.countChecked,complete:item.complete,seenPages:Array.from(item.seenPages),tiles:item.tiles?Array.from(item.tiles):[]});
+    tx.oncomplete=function(){resolve();};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Cache write failed'));};
+  });});}
+  async function cleanupExpiredWfsCaches(){
+    // Re-read each record inside one readwrite transaction so a cache that was
+    // refreshed after the scan is never deleted by stale metadata.
+    try{var db=await openWfsCache();await new Promise(function(resolve,reject){
+      var tx=db.transaction(['layers','chunks'],'readwrite'),layers=tx.objectStore('layers'),chunks=tx.objectStore('chunks'),index=chunks.index('layerKey'),now=Date.now();
+      layers.openCursor().onsuccess=function(ev){
+        var c=ev.target.result;if(!c)return;
+        var m=c.value;
+        if(!m||!Number.isFinite(m.expiresAt)||m.expiresAt<=now){
+          layers.delete(m.key);
+          var cur=index.openKeyCursor(IDBKeyRange.only(m.key));
+          cur.onsuccess=function(e2){var cc=e2.target.result;if(cc){chunks.delete(cc.primaryKey);cc.continue();}};
+        }
+        c.continue();
+      };
+      tx.oncomplete=function(){resolve();};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Cache cleanup failed'));};
+    });}catch(e){console.warn('WFS cache unavailable:',e);}
+  }
+  cleanupExpiredWfsCaches();
+  function cacheNote(item){return item.cacheProblem?' Browser storage unavailable or full; this layer is not fully saved.':'';}
+  // Batch expensive clustering, but never hide a small/slow batch indefinitely.
+  var FEATURE_FLUSH_SIZE=5000,FEATURE_FLUSH_DELAY=500;
+  function queueFeatures(item,features){
+    for(var i=0;i<features.length;i++)item.pendingFeatures.push(features[i]);
+    if(item.pendingFeatures.length>=FEATURE_FLUSH_SIZE)flushFeatures(item);
+    else if(item.pendingFeatures.length&&!item.flushTimer)item.flushTimer=setTimeout(function(){item.flushTimer=null;flushFeatures(item);},FEATURE_FLUSH_DELAY);
+  }
+  function flushFeatures(item,gen){if(gen!==undefined&&(item.generation||0)!==gen)return;if(item.flushTimer){clearTimeout(item.flushTimer);item.flushTimer=null;}if(item.pendingFeatures.length){item.source.addFeatures(item.pendingFeatures);item.pendingFeatures=[];}}
+  function progressCount(item){return item.loaded.toLocaleString()+(Number.isInteger(item.total)?' of '+item.total.toLocaleString():'')+' features';}
+  async function fetchWfsTotal(item,signal){
+    var controller=new AbortController(),timer=setTimeout(function(){controller.abort();},30000),abort=function(){controller.abort();};
+    if(signal.aborted){clearTimeout(timer);throw new DOMException('Aborted','AbortError');}signal.addEventListener('abort',abort,{once:true});
+    try{
+      var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,srsName:'EPSG:4326',bbox:HK_WFS_BBOX,resultType:'hits'};
+      Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});var res=await fetch(u.toString(),{signal:controller.signal});if(!res.ok)throw new Error('Count HTTP '+res.status);
+      var body=await res.text(),value=null;
+      if(body.trim().charAt(0)==='{'){var json=JSON.parse(body);value=json.numberMatched;}
+      else{var xml=new DOMParser().parseFromString(body,'application/xml'),root=xml.documentElement;if(root.localName!=='FeatureCollection')throw new Error('No WFS hit count');value=root.getAttribute('numberMatched')||root.getAttribute('numberOfFeatures');}
+      return /^\d+$/.test(String(value))&&Number.isSafeInteger(Number(value))?Number(value):null;
+    }catch(e){if(signal.aborted)throw new DOMException('Aborted','AbortError');console.warn('WFS count unavailable:',e);return null;}
+    finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
+  }
+  async function writeCache(item,chunk){if(item.cacheProblem)return;try{await cacheSave(item,chunk);}catch(e){item.cacheProblem=true;console.warn('Could not save WFS cache:',e);}}
+  function abortableDelay(signal,ms){return new Promise(function(resolve,reject){var t=setTimeout(function(){signal.removeEventListener('abort',onAbort);resolve();},ms);function onAbort(){clearTimeout(t);reject(new DOMException('Aborted','AbortError'));}signal.addEventListener('abort',onAbort,{once:true});});}
+  // Retry transient WFS failures (the live service occasionally drops CORS headers
+  // or returns an error page) before giving up on a page.
+  async function fetchWfsPage(url,signal){
+    var lastErr;
+    for(var attempt=0;attempt<5;attempt++){
+      if(signal.aborted)throw new DOMException('Aborted','AbortError');
+      try{
+        var response=await fetchWithTimeout(url,{signal:signal},45000);if(!response.ok)throw new Error('HTTP '+response.status);
+        var data=await response.json();if(data.type!=='FeatureCollection'||!Array.isArray(data.features))throw new Error('Not a GeoJSON feature collection');
+        return data;
+      }catch(e){if(e.name==='AbortError')throw e;lastErr=e;if(attempt<4)await abortableDelay(signal,Math.min(16000,1000*Math.pow(2,attempt)));}
+    }
+    throw lastErr;
+  }
+  async function refreshWfs(item,key){
+    if(item.refreshing)return;
+    item.refreshing=true;item.generation=(item.generation||0)+1;
+    if(item.controller){var old=item.controller;item.controller=null;item.pauseRequested=false;old.abort();}
+    item.blocked=true;item.status='Clearing saved data…';showSelected();
+    try{
+      try{await cacheDelete(item.cacheKey);}catch(e){item.cacheProblem=true;}
+      if(csdiState.selected.get(key)!==item)return;
+      item.source.clear();item.loaded=0;item.nextIndex=0;item.total=null;item.countChecked=false;item.complete=false;item.blocked=false;item.cacheChecked=true;item.cacheCreated=Date.now();item.seenPages=new Set();item.mode=null;item.tiles=new Set();item.seenFeatures=new Set();item.pendingFeatures=[];
+      loadWfs(item,key);
+    }finally{item.refreshing=false;if(csdiState.selected.get(key)===item)showSelected();}
+  }
+  function showSelected(){
+    selectedList.textContent=''; selectedBox.hidden=csdiState.selected.size===0;
+    csdiState.selected.forEach(function(item,key){
+      var row=document.createElement('label');row.className='row';
+      var box=document.createElement('input'); box.type='checkbox';box.checked=true;
+      box.setAttribute('aria-label','Remove '+item.label);
+      box.addEventListener('change',function(){removeCsdi(key);});
+      var title=document.createElement('span');title.textContent=item.label;
+      var stat=document.createElement('div');stat.className='csdi-layer-status';stat.textContent=item.status;stat.setAttribute('role','status');
+      var symbol=document.createElement('span');symbol.className='department-symbol';symbol.style.color=item.departmentStyle.color;symbol.textContent=item.departmentStyle.symbol;symbol.setAttribute('aria-hidden','true');
+      var provider=document.createElement('div');provider.className='department-label';provider.textContent=item.department;
+      row.append(box,symbol,title);selectedList.append(row,provider,stat);
+      if(!item.complete && !item.blocked){
+        var action=document.createElement('button');action.type='button';action.className='csdi-btn';
+        action.textContent=item.controller?'Pause loading':'Resume loading';
+        action.addEventListener('click',function(){if(item.controller){item.pauseRequested=true;item.controller.abort();}else loadWfs(item,key);});
+        selectedList.append(action);
+      }
+      if((item.complete||item.blocked)&&!item.refreshing){var refreshButton=document.createElement('button');refreshButton.type='button';refreshButton.className='csdi-btn';refreshButton.textContent='Refresh data';refreshButton.addEventListener('click',function(){refreshWfs(item,key);});selectedList.append(refreshButton);}
+    });
+  }
+  function removeCsdi(key){
+    var item=csdiState.selected.get(key); if(!item) return;
+    if(item.controller)item.controller.abort();map.removeLayer(item.layer);if(item.areaLayer)map.removeLayer(item.areaLayer);csdiState.selected.delete(key);
+    document.querySelectorAll('.csdi-types input[type=checkbox]').forEach(function(box){if(box.dataset.key===key)box.checked=false;});
+    showSelected();updateMapLegend();
+  }
+  var clusterStyleCache=new Map();
+  // Dense point layers render as count bubbles; single features keep department styles.
+  function clusterStyleFor(departmentStyle,size){
+    var key=departmentStyle.color+'|'+size;
+    if(clusterStyleCache.has(key))return clusterStyleCache.get(key);
+    var radius=size<10?13:size<100?16:size<1000?19:22;
+    var style=new ol.style.Style({image:new ol.style.Circle({radius:radius,fill:new ol.style.Fill({color:departmentStyle.color}),stroke:new ol.style.Stroke({color:'#ffffff',width:2.4})}),text:new ol.style.Text({text:size>999?Math.floor(size/100)/10+'k':String(size),fill:new ol.style.Fill({color:'#ffffff'}),font:'600 12px system-ui, sans-serif'})});
+    clusterStyleCache.set(key,style);return style;
+  }
+  function addCsdi(url,name,title,dataset,department){
+    var key=url+'|'+name;if(csdiState.selected.has(key))return;
+    department=department||'Other data providers';var departmentStyle=styleForDepartment(department);
+    // Points render through a cluster source; lines and polygons use a plain layer.
+    var pointSrc=new ol.source.Vector(),areaSrc=new ol.source.Vector();
+    var src={clear:function(){pointSrc.clear();areaSrc.clear();},addFeatures:function(features){
+      var pts=[],areas=[];
+      features.forEach(function(f){var g=f.getGeometry();if(g&&g.getType()==='Point')pts.push(f);else areas.push(f);});
+      if(pts.length)pointSrc.addFeatures(pts);if(areas.length)areaSrc.addFeatures(areas);
+    }};
+    var clustered=new ol.source.Cluster({source:pointSrc,distance:36,minDistance:18});
+    var layer=new ol.layer.Vector({source:clustered,style:function(feature){
+      var members=feature.get('features');
+      if(members&&members.length>1)return clusterStyleFor(departmentStyle,members.length);
+      return departmentStyle.style;
+    },zIndex:1000+csdiState.selected.size});
+    var areaLayer=new ol.layer.Vector({source:areaSrc,style:departmentStyle.style,zIndex:999+csdiState.selected.size});
+    layer.set('csdiWfsLabel',department+' — '+dataset+' — '+title);areaLayer.set('csdiWfsLabel',department+' — '+dataset+' — '+title);
+    map.addLayer(areaLayer);
+    map.addLayer(layer);var item={url:url,name:name,label:dataset+' — '+title,department:department,departmentStyle:departmentStyle,layer:layer,areaLayer:areaLayer,source:src,status:'Loading Hong Kong features…',controller:null,loaded:0,nextIndex:0,total:null,countChecked:false,complete:false,blocked:false,seenPages:new Set(),cacheKey:key+'|EPSG:4326|'+HK_WFS_BBOX,cacheCreated:Date.now(),cacheChecked:false,cacheProblem:false,refreshing:false,restoring:false,generation:0,mode:null,tiles:new Set(),seenFeatures:new Set(),pendingFeatures:[]};csdiState.selected.set(key,item);
+    document.querySelectorAll('.csdi-types input[type=checkbox]').forEach(function(box){if(box.dataset.key===key)box.checked=true;});
+    showSelected();updateMapLegend();loadWfs(item,key);
+  }
+  async function loadWfs(item,key){
+    if(item.controller||item.complete||item.blocked)return;
+    var pageSize=1000,controller=new AbortController(),gen=item.generation||0;item.controller=controller;item.pauseRequested=false;
+    item.status='Checking saved WFS data…';showSelected();
+    try{
+      if(!item.cacheChecked){
+        item.restoring=true;
+        try{
+          var meta=await cacheRequest('layers',item.cacheKey);
+          if(meta&&(!Number.isFinite(meta.expiresAt)||!Number.isFinite(meta.createdAt)||meta.expiresAt<=Date.now())){await cacheDelete(item.cacheKey);meta=null;}
+          if(meta){
+            var metaNext=Number.isSafeInteger(meta.nextIndex)&&meta.nextIndex>=0?meta.nextIndex:-1;
+            if(metaNext<0)throw new Error('Saved WFS metadata invalid');
+            item.cacheCreated=meta.createdAt;item.total=Number.isSafeInteger(meta.total)&&meta.total>=0?meta.total:null;item.countChecked=!!meta.countChecked;
+            item.mode=meta.mode==='tiles'?'tiles':'full';
+            item.seenPages=new Set(Array.isArray(meta.seenPages)?meta.seenPages:[]);
+            if(item.mode==='tiles'){
+              var tileList=Array.isArray(meta.tiles)?meta.tiles:[];
+              for(var ti=0;ti<tileList.length;ti++){
+                if(controller.signal.aborted){var abortTile=new DOMException('Aborted','AbortError');abortTile.duringRestore=true;throw abortTile;}
+                var tileKey=tileList[ti];if(typeof tileKey!=='string')throw new Error('Saved WFS metadata invalid');
+                var tileChunk=await cacheRequest('chunks',[item.cacheKey,tileKey]);
+                if(!tileChunk||tileChunk.start!==tileKey||!Array.isArray(tileChunk.features))throw new Error('Saved WFS batch missing');
+                for(var tf=0;tf<tileChunk.features.length;tf++)item.seenFeatures.add(featureIdOf(tileChunk.features[tf]));
+                var restoredTile=new ol.format.GeoJSON().readFeatures({type:'FeatureCollection',features:tileChunk.features},{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
+                queueFeatures(item,restoredTile);item.tiles.add(tileKey);item.loaded+=tileChunk.features.length;
+                item.status='Restoring '+progressCount(item)+' from this device…';showSelected();await new Promise(function(resolve){setTimeout(resolve,0);});
+              }
+            }else{
+              var cursor=0;
+              while(cursor<metaNext){
+                if(controller.signal.aborted){var abortErr=new DOMException('Aborted','AbortError');abortErr.duringRestore=true;throw abortErr;}
+                var cached=await cacheRequest('chunks',[item.cacheKey,cursor]);
+                if(!cached||cached.start!==cursor||!Array.isArray(cached.features)||!cached.features.length||cursor+cached.features.length>metaNext)throw new Error('Saved WFS batch missing');
+                var restored=new ol.format.GeoJSON().readFeatures({type:'FeatureCollection',features:cached.features},{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
+                queueFeatures(item,restored);cursor+=cached.features.length;item.loaded=cursor;item.nextIndex=cursor;
+                item.status='Restoring '+progressCount(item)+' from this device…';showSelected();await new Promise(function(resolve){setTimeout(resolve,0);});
+              }
+            }
+            if(meta.complete){item.complete=true;item.restoring=false;item.cacheChecked=true;item.status=progressCount(item)+' loaded from this device. Saved data expires after 7 days.';return;}
+          }
+        }catch(e){
+          if(e.name==='AbortError'){
+            // Pause during restore: keep the saved data and reset the in-memory
+            // state so Resume restarts the restore from the first saved batch.
+            item.source.clear();item.loaded=0;item.nextIndex=0;item.total=null;item.countChecked=false;item.seenPages=new Set();item.mode=null;item.tiles=new Set();item.seenFeatures=new Set();item.pendingFeatures=[];item.restoring=false;
+            throw e;
+          }
+          console.warn('Cannot restore WFS cache:',e);item.source.clear();item.loaded=0;item.nextIndex=0;item.total=null;item.countChecked=false;item.seenPages=new Set();item.mode=null;item.tiles=new Set();item.seenFeatures=new Set();item.pendingFeatures=[];item.cacheCreated=Date.now();
+          try{await cacheDelete(item.cacheKey);}catch(err){item.cacheProblem=true;}
+        }
+        item.restoring=false;
+        item.cacheChecked=true;
+      }
+      if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
+      if(!item.countChecked){
+        item.status='Checking total features in Hong Kong…'+cacheNote(item);showSelected();
+        item.total=await fetchWfsTotal(item,controller.signal);item.countChecked=true;
+        await writeCache(item,null);
+      }
+      if(item.mode===null)item.mode=item.total===null||item.total>LARGE_WFS_THRESHOLD?'tiles':'full';
+      if(item.mode==='tiles'){await loadWfsTiles(item,key,controller,gen,pageSize);return;}
+      while(true){
+        if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
+        item.status='Loading '+progressCount(item)+(item.total===null?' (total unavailable)':'')+'…'+cacheNote(item);showSelected();
+        var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,outputFormat:'GeoJSON',srsName:'EPSG:4326',bbox:HK_WFS_BBOX,count:String(pageSize),resultType:'results',startIndex:String(item.nextIndex)};
+        Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});
+        var data=await fetchWfsPage(u.toString(),controller.signal);
+        if(item.controller!==controller||csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
+        var raw=data.features;
+        if(!raw.length){
+          if(item.total!==null&&item.loaded!==item.total){item.blocked=true;item.status='Service returned '+item.loaded.toLocaleString()+' of '+item.total.toLocaleString()+' reported features; results may be incomplete. Use Refresh data to retry.'+cacheNote(item);return;}
+          item.complete=true;await writeCache(item,null);break;
+        }
+        var first=raw[0],props=first.properties||{},firstKey=String(first.id||props.GmlID||props.OBJECTID||JSON.stringify(first));
+        if(item.seenPages.has(firstKey)){item.blocked=true;item.status='The service repeated a page; '+progressCount(item)+' received. Results may be incomplete.'+cacheNote(item);return;}
+        var features=new ol.format.GeoJSON().readFeatures(data,{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'}),start=item.nextIndex;
+        item.seenPages.add(firstKey);item.loaded+=raw.length;item.nextIndex+=raw.length;
+        await writeCache(item,{start:start,features:raw});
+        if(csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
+        queueFeatures(item,features);item.status='Loading '+progressCount(item)+(item.total===null?' (total unavailable)':'')+'…'+cacheNote(item);showSelected();
+        await new Promise(function(resolve){setTimeout(resolve,0);});
+      }
+      item.status=progressCount(item)+' loaded across Hong Kong.'+(item.cacheProblem?cacheNote(item):' Saved on this device for 7 days from download.');
+    }catch(err){
+      if((item.generation||0)===gen){
+        if(err.name==='AbortError'){if(item.pauseRequested)item.status=err.duringRestore?'Loading paused; saved data will be restored when you resume.':'Loading paused; '+progressCount(item)+' received.'+cacheNote(item);}
+        else{item.status='Loading interrupted; '+progressCount(item)+' received. Resume to retry.'+cacheNote(item);console.warn('CSDI WFS:',err);}
+      }
+    }finally{flushFeatures(item,gen);if(item.controller===controller)item.controller=null;if(csdiState.selected.get(key)===item)showSelected();}
+  }
+  function featureIdOf(f){var p=f.properties||{};return String(f.id||p.GmlID||p.OBJECTID||JSON.stringify(f));}
+  function tileBbox(tile){
+    var parts=tile.split(':'),lat0=HK_LAT0+Number(parts[0])*TILE_DEG,lon0=HK_LON0+Number(parts[1])*TILE_DEG;
+    var round=function(v){return Math.round(v*10000)/10000;};
+    return round(lat0)+','+round(lon0)+','+round(Math.min(HK_LAT1,lat0+TILE_DEG))+','+round(Math.min(HK_LON1,lon0+TILE_DEG));
+  }
+  function visibleTileKeys(){
+    var size=map.getSize();if(!size)return [];
+    var extent=ol.proj.transformExtent(map.getView().calculateExtent(size),'EPSG:3857','EPSG:4326');
+    var lonMin=Math.max(HK_LON0,extent[0]),latMin=Math.max(HK_LAT0,extent[1]),lonMax=Math.min(HK_LON1,extent[2]),latMax=Math.min(HK_LAT1,extent[3]);
+    if(lonMin>=lonMax||latMin>=latMax)return [];
+    var j0=Math.max(0,Math.floor((lonMin-HK_LON0)/TILE_DEG)),j1=Math.min(HK_TILE_COLS-1,Math.floor((lonMax-HK_LON0)/TILE_DEG-1e-9));
+    var i0=Math.max(0,Math.floor((latMin-HK_LAT0)/TILE_DEG)),i1=Math.min(HK_TILE_ROWS-1,Math.floor((latMax-HK_LAT0)/TILE_DEG-1e-9));
+    var keys=[];for(var i=i0;i<=i1;i++)for(var j=j0;j<=j1;j++)keys.push(i+':'+j);
+    // Start near the map centre so visible features appear sooner.
+    var centre=ol.proj.toLonLat(map.getView().getCenter());
+    keys.sort(function(a,b){function distance(key){var p=key.split(':');var lat=HK_LAT0+(Number(p[0])+0.5)*TILE_DEG,lon=HK_LON0+(Number(p[1])+0.5)*TILE_DEG;return Math.pow(lat-centre[1],2)+Math.pow((lon-centre[0])*Math.cos(centre[1]*Math.PI/180),2);}return distance(a)-distance(b);});
+    return keys;
+  }
+  // Load a large layer one viewport tile at a time; each finished tile is cached.
+  async function loadWfsTiles(item,key,controller,gen,pageSize){
+    var deferred=new Set(),consecutiveFailures=0;
+    while(true){
+      if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
+      if(item.tiles.size>=HK_TILE_COUNT){
+        if(item.total!==null&&item.loaded!==item.total){item.blocked=true;item.status='Service returned '+item.loaded.toLocaleString()+' of '+item.total.toLocaleString()+' reported features; results may be incomplete. Use Refresh data to retry.'+cacheNote(item);return;}
+        item.complete=true;await writeCache(item,null);
+        item.status=progressCount(item)+' loaded across Hong Kong.'+(item.cacheProblem?cacheNote(item):' Saved on this device for 7 days from download.');showSelected();return;
+      }
+      var pending=visibleTileKeys().filter(function(t){return !item.tiles.has(t)&&!deferred.has(t);});
+      if(!pending.length){
+        item.status=deferred.size?'Some map areas could not be loaded; '+progressCount(item)+' received. Resume to retry.'+cacheNote(item):progressCount(item)+' loaded for the viewed map areas. Pan or zoom the map to load more.'+cacheNote(item);showSelected();return;
+      }
+      var tile=pending[0],bbox=tileBbox(tile),start=0,seen=new Set(),acc=[];
+      while(true){
+        if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
+        item.status='Loading '+progressCount(item)+' for the current map area…'+cacheNote(item);showSelected();
+        var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,outputFormat:'GeoJSON',srsName:'EPSG:4326',bbox:bbox,count:String(pageSize),resultType:'results',startIndex:String(start)};
+        Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});
+        var data;
+        try{data=await fetchWfsPage(u.toString(),controller.signal);}
+        catch(err){if(err.name==='AbortError')throw err;console.warn('CSDI WFS map area unavailable:',err);deferred.add(tile);consecutiveFailures++;break;}
+        if(item.controller!==controller||csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
+        var raw=data.features;
+        if(!raw.length)break;
+        var firstKey=featureIdOf(raw[0]);
+        if(seen.has(firstKey)){item.blocked=true;item.status='The service repeated a page; '+progressCount(item)+' received. Results may be incomplete.'+cacheNote(item);return;}
+        seen.add(firstKey);start+=raw.length;
+        for(var r=0;r<raw.length;r++)acc.push(raw[r]);
+        await new Promise(function(resolve){setTimeout(resolve,0);});
+      }
+      if(deferred.has(tile)){
+        if(consecutiveFailures>=3){item.status='Some map areas could not be loaded; '+progressCount(item)+' received. Resume to retry.'+cacheNote(item);showSelected();return;}
+        continue;
+      }
+      consecutiveFailures=0;
+      // Only commit a tile once it is fully fetched, so pausing mid-tile is safe to retry.
+      var fresh=[];
+      for(var c=0;c<acc.length;c++){var id=featureIdOf(acc[c]);if(item.seenFeatures.has(id))continue;item.seenFeatures.add(id);fresh.push(acc[c]);}
+      if(fresh.length){
+        var features=new ol.format.GeoJSON().readFeatures({type:'FeatureCollection',features:fresh},{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
+        queueFeatures(item,features);item.loaded+=fresh.length;
+      }
+      item.tiles.add(tile);
+      await writeCache(item,{start:tile,features:fresh});
+      if(csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
+      item.status='Loading '+progressCount(item)+' for the current map area…'+cacheNote(item);showSelected();
+      await new Promise(function(resolve){setTimeout(resolve,0);});
+    }
+  }
+  var csdiMoveTimer=null;
+  map.on('moveend',function(){
+    clearTimeout(csdiMoveTimer);
+    csdiMoveTimer=setTimeout(function(){
+      csdiState.selected.forEach(function(item,key){if(item.mode==='tiles'&&!item.complete&&!item.blocked&&!item.controller)loadWfs(item,key);});
+    },300);
+  });
+  async function expandDataset(url,dataset,department,container,button){
+    button.disabled=true;button.textContent='Loading layers…';
+    try{
+      var u=new URL(url);u.searchParams.set('service','WFS');u.searchParams.set('version','2.0.0');u.searchParams.set('request','GetCapabilities');
+      var res=await fetchWithTimeout(u.toString(),{},30000);if(!res.ok)throw new Error('HTTP '+res.status);
+      var xml=new DOMParser().parseFromString(await res.text(),'application/xml');if(xml.querySelector('parsererror'))throw new Error('Invalid XML');
+      var list=Array.from(xml.getElementsByTagNameNS('*','FeatureTypeList'))[0];
+      var types=list?direct(list,'FeatureType'):[];container.textContent='';
+      if(!types.length){container.textContent='No WFS layers found.';container.className='csdi-note';}
+      types.forEach(function(t){var name=localText(t,'Name'),title=localText(t,'Title')||name;if(!name)return;
+        var key=url+'|'+name;var label=document.createElement('label');label.className='row';
+        var cb=document.createElement('input');cb.type='checkbox';cb.dataset.key=key;cb.checked=csdiState.selected.has(key);
+        cb.addEventListener('change',function(){if(cb.checked)addCsdi(url,name,title,dataset,department);else removeCsdi(key);});
+        var text=document.createElement('span');text.textContent=title;label.append(cb,text);container.append(label);
+      });
+      button.textContent='Hide layers';button.disabled=false;
+      button.onclick=function(){container.hidden=!container.hidden;button.textContent=container.hidden?'Show layers':'Hide layers';};
+    }catch(err){container.textContent='Unable to load WFS layers for this dataset.';container.className='csdi-note';button.textContent='Retry';button.disabled=false;console.warn('CSDI capabilities:',err);}
+  }
+  function readCsdiRecord(rec){
+    var link=direct(rec,'references').find(function(r){return (r.getAttribute('scheme')||'').toLowerCase()==='wfs';});
+    var url=link&&safeWfs(link.textContent.trim());if(!url)return null;
+    return {name:localText(rec,'title')||'Untitled dataset',url:url,creator:localText(rec,'creator')||'Other data providers'};
+  }
+  function appendDataset(target,record){
+    var row=document.createElement('div');row.className='csdi-result';
+    var title=document.createElement('strong');title.textContent=record.name;
+    var button=document.createElement('button');button.type='button';button.className='csdi-btn';button.textContent='Show layers';
+    var types=document.createElement('div');types.className='csdi-types';button.onclick=function(){expandDataset(record.url,record.name,record.creator,types,button);};
+    row.append(title,button,types);target.append(row);
+  }
+  var departmentIndex=null, departmentLoading=false;
+  function switchCsdiTab(which,moveFocus){
+    ['search','departments'].forEach(function(name){var active=name===which,tab=document.getElementById('csdi-tab-'+name);tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;document.getElementById('csdi-'+name+'-panel').hidden=!active;if(active&&moveFocus)tab.focus();});
+    if(which==='departments'&&!departmentIndex&&!departmentLoading)loadDepartments();
+  }
+  async function loadDepartments(){
+    departmentLoading=true;var status=document.getElementById('csdi-dept-status'),select=document.getElementById('csdi-dept-select');
+    status.textContent='Loading the CSDI catalogue by department…';select.disabled=true;
+    try{
+      var all=[],seen=new Set(),pageSize=2000,done=0;
+      async function fetchDepartmentPage(start){
+        var u=new URL('https://portal.csdi.gov.hk/geoportal/csw');
+        var params={service:'CSW',version:'2.0.2',request:'GetRecords',typeNames:'csw:Record',outputSchema:'http://www.opengis.net/cat/csw/2.0.2',resultType:'results',startPosition:String(start),maxRecords:String(pageSize),elementSetName:'full',sortBy:'dc:identifier:A'};
+        Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});
+        var response=await fetchWithTimeout(u.toString(),{},45000);if(!response.ok)throw new Error('HTTP '+response.status);
+        var xml=new DOMParser().parseFromString(await response.text(),'application/xml');if(xml.querySelector('parsererror'))throw new Error('Invalid catalogue XML');
+        var results=Array.from(xml.getElementsByTagNameNS('*','SearchResults'))[0];if(!results)throw new Error('Missing catalogue results');
+        var records=direct(results,'Record');
+        records.forEach(function(rec){var row=readCsdiRecord(rec);if(row&&!seen.has(row.url)){seen.add(row.url);all.push(row);}});
+        done+=records.length;var total=Number(results.getAttribute('numberOfRecordsMatched'))||0;
+        status.textContent='Scanning catalogue: '+Math.min(done,total)+' of '+total+' records…';
+        return {total:total,next:Number(results.getAttribute('nextRecord'))||0};
+      }
+      var first=await fetchDepartmentPage(1),starts=[];
+      for(var start=first.next;start>0 && start<=first.total;start+=pageSize)starts.push(start);
+      async function worker(){while(starts.length)await fetchDepartmentPage(starts.shift());}
+      await Promise.all(Array.from({length:Math.min(3,starts.length)},worker));
+      departmentIndex=new Map();all.forEach(function(r){if(!departmentIndex.has(r.creator))departmentIndex.set(r.creator,[]);departmentIndex.get(r.creator).push(r);});
+      select.textContent='';var placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Choose a department';select.append(placeholder);
+      Array.from(departmentIndex.keys()).sort(function(a,b){return a.localeCompare(b);}).forEach(function(name){var option=document.createElement('option');option.value=name;option.textContent=name+' ('+departmentIndex.get(name).length+')';select.append(option);});
+      select.disabled=false;status.textContent=all.length+' WFS datasets from '+departmentIndex.size+' departments and data providers.'+(first.next>0?' Catalogue pages can change; use Search if a dataset is missing.':'');
+    }catch(err){status.textContent='Could not load departments. Switch tabs and try again.';console.warn('CSDI departments:',err);}
+    finally{departmentLoading=false;}
+  }
+  document.getElementById('csdi-tab-search').addEventListener('click',function(){switchCsdiTab('search');});
+  document.getElementById('csdi-tab-departments').addEventListener('click',function(){switchCsdiTab('departments');});
+  document.querySelector('.csdi-tabs').addEventListener('keydown',function(e){
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+    e.preventDefault();
+    var tabs=Array.from(e.currentTarget.querySelectorAll('[role="tab"]'));
+    var index=tabs.indexOf(document.activeElement),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(index+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+    switchCsdiTab(tabs[next].id==='csdi-tab-search'?'search':'departments',true);
+  });
+  document.getElementById('csdi-dept-select').addEventListener('change',function(e){
+    var target=document.getElementById('csdi-dept-results');target.textContent='';
+    if(!departmentIndex||!departmentIndex.has(e.target.value))return;
+    departmentIndex.get(e.target.value).sort(function(a,b){return a.name.localeCompare(b.name);}).forEach(function(row){appendDataset(target,row);});
+  });
+  async function searchCsdi(start){
+    var query=csdiState.query;var seq=++csdiState.searchSeq;csdiState.start=start;csdiStatus.textContent='Searching CSDI…';csdiResults.textContent='';document.getElementById('csdi-pager').hidden=true;
+    try{
+      var u=new URL('https://portal.csdi.gov.hk/geoportal/csw');
+      var params={service:'CSW',version:'2.0.2',request:'GetRecords',typeNames:'csw:Record',outputSchema:'http://www.opengis.net/cat/csw/2.0.2',resultType:'results',startPosition:String(start),maxRecords:String(csdiState.pageSize),elementSetName:'full',sortBy:'dc:identifier:A',q:query};
+      Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});var res=await fetchWithTimeout(u.toString(),{},30000);if(!res.ok)throw new Error('HTTP '+res.status);
+      var xml=new DOMParser().parseFromString(await res.text(),'application/xml');if(xml.querySelector('parsererror'))throw new Error('Invalid XML');
+      var results=Array.from(xml.getElementsByTagNameNS('*','SearchResults'))[0];if(!results)throw new Error('No catalogue results');if(seq!==csdiState.searchSeq)return;
+      var records=direct(results,'Record');var total=Number(results.getAttribute('numberOfRecordsMatched'))||0;csdiState.next=Math.max(0,Number(results.getAttribute('nextRecord'))||0);var supported=0;
+      records.forEach(function(rec){var record=readCsdiRecord(rec);if(!record)return;supported++;appendDataset(csdiResults,record);});
+      csdiStatus.textContent=total ? total+' catalogue matches; '+supported+' WFS dataset'+(supported===1?'':'s')+' on this page.' : 'No catalogue matches found.';
+      var pager=document.getElementById('csdi-pager');pager.hidden=total===0;document.getElementById('csdi-page').textContent='Page '+(Math.floor((start-1)/csdiState.pageSize)+1);
+      document.getElementById('csdi-prev').disabled=start<=1;document.getElementById('csdi-next').disabled=!csdiState.next;
+    }catch(err){if(seq!==csdiState.searchSeq)return;csdiStatus.textContent='Could not search the CSDI catalogue. Please try again.';console.warn('CSDI catalogue:',err);}
+  }
+  document.getElementById('csdi-search-form').addEventListener('submit',function(e){e.preventDefault();var q=document.getElementById('csdi-query').value.trim();if(!q)return;csdiState.query=q;searchCsdi(1);});
+  document.getElementById('csdi-prev').addEventListener('click',function(){if(csdiState.start>1)searchCsdi(Math.max(1,csdiState.start-csdiState.pageSize));});
+  document.getElementById('csdi-next').addEventListener('click',function(){if(csdiState.next)searchCsdi(csdiState.next);});
+
+  // ---------- Feature-information popup ----------
+  var popup=document.getElementById('feature-popup'),popupContent=document.getElementById('feature-popup-content');
+  var popupOverlay=new ol.Overlay({element:popup,positioning:'bottom-center',offset:[0,-8],stopEvent:true,autoPan:{animation:{duration:200}}});map.addOverlay(popupOverlay);
+  function closePopup(){popup.hidden=true;popupOverlay.setPosition(undefined);}
+  document.getElementById('feature-popup-close').addEventListener('click',closePopup);
+  var URL_PATTERN=/https?:\/\/[^\s<>"']+/g;
+  // Linkify URLs in attribute text without using innerHTML, keeping values safe.
+  function appendPopupValue(value,text){
+    URL_PATTERN.lastIndex=0;var match,last=0,linked=false;
+    while((match=URL_PATTERN.exec(text))){
+      var raw=match[0].replace(/[.,;:!?)\]]+$/,''),trail=match[0].slice(raw.length),href=null;
+      try{var parsed=new URL(raw);if(parsed.protocol==='http:'||parsed.protocol==='https:')href=parsed.toString();}catch(e){}
+      if(!href)continue;
+      if(match.index>last)value.append(document.createTextNode(text.slice(last,match.index)));
+      var a=document.createElement('a');a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=raw;
+      value.append(a);if(trail)value.append(document.createTextNode(trail));
+      last=match.index+match[0].length;linked=true;
+    }
+    if(!linked){value.textContent=text;return;}
+    if(last<text.length)value.append(document.createTextNode(text.slice(last)));
+  }
+  function addPopupAttributes(title,properties){
+    var section=document.createElement('section'),head=document.createElement('h4');head.textContent=title;section.append(head);
+    var dl=document.createElement('dl');var n=0;
+    Object.keys(properties||{}).forEach(function(k){var v=properties[k];if(k==='geometry'||v===null||v===undefined||typeof v==='function')return;
+      var key=document.createElement('dt'),value=document.createElement('dd');key.textContent=k;
+      var text;try{text=typeof v==='object'?JSON.stringify(v):String(v);}catch(e){text='[unavailable]';}
+      if(text.length>2000)text=text.slice(0,2000)+'…';
+      appendPopupValue(value,text);dl.append(key,value);n++;});
+    if(n)section.append(dl);else{var p=document.createElement('p');p.textContent='No attributes available.';section.append(p);}popupContent.append(section);
+  }
+  function addPopupClusterNote(title,count){
+    var section=document.createElement('section'),head=document.createElement('h4');head.textContent=title;section.append(head);
+    var p=document.createElement('p');p.textContent=count.toLocaleString()+' features clustered here. Zoom in to view them individually.';section.append(p);popupContent.append(section);
+  }
+  map.on('singleclick',function(evt){
+    popupContent.textContent='';var hits=0,hitLimit=false;
+    map.forEachFeatureAtPixel(evt.pixel,function(feature,layer){
+      if(!layer||!layer.get('csdiWfsLabel'))return;
+      if(hits>=10){hitLimit=true;return true;}
+      var members=feature.get('features');
+      if(members&&members.length>1)addPopupClusterNote(layer.get('csdiWfsLabel'),members.length);
+      else addPopupAttributes(layer.get('csdiWfsLabel'),(members?members[0]:feature).getProperties());
+      hits++;
+    },{hitTolerance:6,layerFilter:function(layer){return !!layer.get('csdiWfsLabel');}});
+    if(hitLimit){var more=document.createElement('p');more.textContent='More features overlap here; showing the first 10.';popupContent.append(more);}
+    if(!hits){closePopup();return;}
+    popup.hidden=false;popupOverlay.setPosition(evt.coordinate);
+    popupOverlay.panIntoView();
+  });
+
+  // ---------- Coordinates readout (WGS84 + HK1980 Grid) ----------
+  var coords = document.getElementById('coords');
+  coords.textContent = 'Move cursor over map';
+  map.on('pointermove', function(e){
+    var lonlat = ol.proj.toLonLat(e.coordinate);
+    var hk = ol.proj.transform(e.coordinate, 'EPSG:3857', 'EPSG:2326');
+    coords.textContent =
+      lonlat[0].toFixed(5) + '\u00B0E ' + lonlat[1].toFixed(5) + '\u00B0N' +
+      '  \u00B7  HK1980 ' + Math.round(hk[0]) + 'E ' + Math.round(hk[1]) + 'N';
+  });
+
+  // ---------- Mobile bottom navigation ----------
+  function closeMobilePanel(){
+    document.body.classList.remove('panel-open');
+    document.querySelectorAll('.mobile-layer-tabs button').forEach(function(button){button.setAttribute('aria-pressed','false');button.setAttribute('aria-expanded','false');});
+  }
+  document.querySelectorAll('.mobile-layer-tabs button').forEach(function(button){
+    button.setAttribute('aria-expanded','false');
+    button.addEventListener('click',function(){
+      var name=button.dataset.panel;
+      var close=document.body.classList.contains('panel-open') && document.body.dataset.mobilePanel===name;
+      document.body.dataset.mobilePanel=name;document.body.classList.toggle('panel-open',!close);
+      document.querySelectorAll('.mobile-layer-tabs button').forEach(function(b){var active=!close&&b===button;b.setAttribute('aria-pressed',String(active));b.setAttribute('aria-expanded',String(active));});
+      document.getElementById('panel').scrollTop=0;
+    });
+  });
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.body.classList.contains('panel-open'))closeMobilePanel();});
+
+})();
+</script>
+</body>
+</html>
