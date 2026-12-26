@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HK GeoTiles — CSDI WFS Map Viewer v1.2.2</title>
+<title>HK GeoTiles — CSDI WFS Map Viewer v1.3.0</title>
 <script>
   try{document.documentElement.dataset.theme=localStorage.getItem('hkgeotiles-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');}catch(e){document.documentElement.dataset.theme='light';}
 </script>
@@ -82,7 +82,9 @@
   .csdi-note{font-size:12px;line-height:1.45;color:var(--secondary);margin:7px 0}
   .csdi-result{padding:8px 0;border-top:1px solid var(--border)}
   .csdi-result strong{display:block;line-height:1.4;overflow-wrap:anywhere}
+  .csdi-meta{margin-top:2px;font-size:11px;line-height:1.35;color:var(--secondary);overflow-wrap:anywhere}
   .csdi-result button{margin-top:6px}
+  #csdi-search-dept{margin-top:6px}
   .csdi-pager{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:8px}
   .csdi-layer-status{font-size:11px;color:var(--secondary);margin:2px 0 8px 20px;overflow-wrap:anywhere}
   .department-symbol{display:inline-flex;align-items:center;justify-content:center;min-width:18px;font-size:17px;font-weight:700;line-height:1}
@@ -214,7 +216,7 @@
   <header>
     <img class="brand-logo" src="assets/Hkgeotiles-logo-preview_(1).png" alt="香港圖磚 original red seal logo" width="40" height="40">
     <div class="brand-copy">
-      <h1>HK GeoTiles + CSDI<span class="app-version">v1.2.2</span></h1>
+      <h1>HK GeoTiles + CSDI<span class="app-version">v1.3.0</span></h1>
       <p>Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
     </div>
     <div class="theme-chip" role="group" aria-label="Interface theme">
@@ -262,10 +264,11 @@
         </div>
         <div id="csdi-search-panel" role="tabpanel" aria-labelledby="csdi-tab-search">
         <form id="csdi-search-form" class="csdi-search" role="search">
-          <input id="csdi-query" type="search" aria-label="Search CSDI datasets" placeholder="Search datasets" required>
+          <input id="csdi-query" type="search" aria-label="Search CSDI datasets" placeholder="Title, keyword, 中文" autocomplete="off">
           <button class="csdi-btn" type="submit">Search</button>
         </form>
-        <p class="csdi-note">Search the CSDI catalogue, then choose WFS layers. Features stay visible at all zoom levels.</p>
+        <select id="csdi-search-dept" class="csdi-select" aria-label="Limit search to a department" disabled><option value="">All departments</option></select>
+        <p class="csdi-note">Search ranks WFS datasets by English or Chinese title, department, and keyword. Features stay visible at all zoom levels.</p>
         <p id="csdi-search-status" class="csdi-note" role="status" aria-live="polite"></p>
         <div id="csdi-results"></div>
         <div class="csdi-pager" id="csdi-pager" hidden>
@@ -696,7 +699,7 @@
 
   // ---------- CSDI catalogue and WFS vector overlays ----------
   // Catalogue links are accepted only from CSDI's own WFS service endpoint.
-  var csdiState = { query:'', start:1, pageSize:10, next:0, selected:new Map(), searchSeq:0 };
+  var csdiState = { query:'', department:'', page:0, pageSize:8, matches:[], selected:new Map(), searchSeq:0 };
   var HK_WFS_BBOX = '22.1,113.75,22.6,114.55'; // WFS 2.0 EPSG:4326: latitude, longitude
   // Large layers load viewport tiles instead of the whole Hong Kong bbox.
   var HK_LAT0=22.1,HK_LON0=113.75,HK_LAT1=22.6,HK_LON1=114.55,TILE_DEG=0.05;
@@ -1106,27 +1109,39 @@
       button.onclick=function(){container.hidden=!container.hidden;button.textContent=container.hidden?'Show layers':'Hide layers';};
     }catch(err){container.textContent='Unable to load WFS layers for this dataset.';container.className='csdi-note';button.textContent='Retry';button.disabled=false;console.warn('CSDI capabilities:',err);}
   }
+  function localTexts(node,name){return direct(node,name).map(function(child){return child.textContent.trim();}).filter(Boolean);}
   function readCsdiRecord(rec){
     var link=direct(rec,'references').find(function(r){return (r.getAttribute('scheme')||'').toLowerCase()==='wfs';});
     var url=link&&safeWfs(link.textContent.trim());if(!url)return null;
-    return {name:localText(rec,'title')||'Untitled dataset',url:url,creator:localText(rec,'creator')||'Other data providers'};
+    return {name:localText(rec,'title')||'Untitled dataset',nameTc:localText(rec,'title_tc'),nameSc:localText(rec,'title_sc'),url:url,creator:localText(rec,'creator')||'Other data providers',subjects:localTexts(rec,'subject'),abstract:localText(rec,'abstract'),abstractTc:localText(rec,'abstract_tc'),abstractSc:localText(rec,'abstract_sc')};
   }
-  function appendDataset(target,record){
+  function appendDataset(target,record,options){
+    options=options||{};
     var row=document.createElement('div');row.className='csdi-result';
-    var title=document.createElement('strong');title.textContent=record.name;
+    var cjk=options.query&&/[\u3400-\u9fff]/.test(options.query);
+    var primary=cjk&&(record.nameTc||record.nameSc)?(record.nameTc||record.nameSc):record.name;
+    var title=document.createElement('strong');title.textContent=primary;
     var button=document.createElement('button');button.type='button';button.className='csdi-btn';button.textContent='Show layers';
     var types=document.createElement('div');types.className='csdi-types';button.onclick=function(){expandDataset(record.url,record.name,record.creator,types,button);};
-    row.append(title,button,types);target.append(row);
+    row.append(title);
+    if(options.showMeta){
+      var alt=primary===record.name?(record.nameTc||''):record.name,parts=[record.creator];
+      if(alt&&alt!==primary)parts.push(alt);if(options.hint)parts.push(options.hint);
+      var meta=document.createElement('div');meta.className='csdi-meta';meta.textContent=parts.join(' · ');row.append(meta);
+    }
+    row.append(button,types);target.append(row);
   }
-  var departmentIndex=null, departmentLoading=false;
+  var departmentIndex=null, departmentLoading=false, departmentLoadPromise=null;
   function switchCsdiTab(which,moveFocus){
     ['search','departments'].forEach(function(name){var active=name===which,tab=document.getElementById('csdi-tab-'+name);tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;document.getElementById('csdi-'+name+'-panel').hidden=!active;if(active&&moveFocus)tab.focus();});
     if(which==='departments'&&!departmentIndex&&!departmentLoading)loadDepartments();
   }
-  async function loadDepartments(){
+  function loadDepartments(){
+    if(catalogueRecords)return Promise.resolve(catalogueRecords);
+    if(departmentLoadPromise)return departmentLoadPromise;
     departmentLoading=true;var status=document.getElementById('csdi-dept-status'),select=document.getElementById('csdi-dept-select');
     status.textContent='Loading the CSDI catalogue by department…';select.disabled=true;
-    try{
+    departmentLoadPromise=(async function(){
       var all=[],seen=new Set(),pageSize=2000,done=0;
       async function fetchDepartmentPage(start){
         var u=new URL('https://portal.csdi.gov.hk/geoportal/csw');
@@ -1146,11 +1161,14 @@
       async function worker(){while(starts.length)await fetchDepartmentPage(starts.shift());}
       await Promise.all(Array.from({length:Math.min(3,starts.length)},worker));
       departmentIndex=new Map();all.forEach(function(r){if(!departmentIndex.has(r.creator))departmentIndex.set(r.creator,[]);departmentIndex.get(r.creator).push(r);});
-      select.textContent='';var placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Choose a department';select.append(placeholder);
-      Array.from(departmentIndex.keys()).sort(function(a,b){return a.localeCompare(b);}).forEach(function(name){var option=document.createElement('option');option.value=name;option.textContent=name+' ('+departmentIndex.get(name).length+')';select.append(option);});
-      select.disabled=false;status.textContent=all.length+' WFS datasets from '+departmentIndex.size+' departments and data providers.'+(first.next>0?' Catalogue pages can change; use Search if a dataset is missing.':'');
-    }catch(err){status.textContent='Could not load departments. Switch tabs and try again.';console.warn('CSDI departments:',err);}
-    finally{departmentLoading=false;}
+      catalogueRecords=all;
+      fillDepartmentSelect(select,'Choose a department');
+      fillDepartmentSelect(document.getElementById('csdi-search-dept'),'All departments');
+      status.textContent=all.length+' WFS datasets from '+departmentIndex.size+' departments and data providers.';
+      return all;
+    })();
+    departmentLoadPromise.then(function(){departmentLoading=false;},function(err){departmentLoading=false;departmentLoadPromise=null;status.textContent='Could not load departments. Switch tabs and try again.';console.warn('CSDI departments:',err);});
+    return departmentLoadPromise;
   }
   document.getElementById('csdi-tab-search').addEventListener('click',function(){switchCsdiTab('search');});
   document.getElementById('csdi-tab-departments').addEventListener('click',function(){switchCsdiTab('departments');});
@@ -1161,29 +1179,75 @@
     var index=tabs.indexOf(document.activeElement),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(index+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
     switchCsdiTab(tabs[next].id==='csdi-tab-search'?'search':'departments',true);
   });
+  function fillDepartmentSelect(select,placeholderText){
+    var current=select.value;select.textContent='';
+    var placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=placeholderText;select.append(placeholder);
+    Array.from(departmentIndex.keys()).sort(function(a,b){return a.localeCompare(b);}).forEach(function(name){var option=document.createElement('option');option.value=name;option.textContent=name+' ('+departmentIndex.get(name).length+')';select.append(option);});
+    if(current&&departmentIndex.has(current))select.value=current;select.disabled=false;
+  }
   document.getElementById('csdi-dept-select').addEventListener('change',function(e){
     var target=document.getElementById('csdi-dept-results');target.textContent='';
     if(!departmentIndex||!departmentIndex.has(e.target.value))return;
     departmentIndex.get(e.target.value).sort(function(a,b){return a.name.localeCompare(b.name);}).forEach(function(row){appendDataset(target,row);});
   });
-  async function searchCsdi(start){
-    var query=csdiState.query;var seq=++csdiState.searchSeq;csdiState.start=start;csdiStatus.textContent='Searching CSDI…';csdiResults.textContent='';document.getElementById('csdi-pager').hidden=true;
+  function searchTokens(query){
+    return query.toLowerCase().split(/[\s,;/+]+/).filter(function(token){return token.length>1||/[\u3400-\u9fff]/.test(token);});
+  }
+  function scoreCsdiRecord(record,query,tokens){
+    var titles=[record.name,record.nameTc,record.nameSc].filter(Boolean).join('\n').toLowerCase();
+    var subjects=(record.subjects||[]).join('\n').toLowerCase(),creator=(record.creator||'').toLowerCase();
+    var abstracts=[record.abstract,record.abstractTc,record.abstractSc].filter(Boolean).join('\n').toLowerCase(),phrase=query.toLowerCase(),score=0;
+    if(titles.split('\n').indexOf(phrase)>=0)score+=120;else if(titles.indexOf(phrase)>=0)score+=50;
+    for(var i=0;i<tokens.length;i++){
+      var token=tokens[i],hit=false;
+      if(titles.indexOf(token)>=0){score+=24;hit=true;}
+      if(creator.indexOf(token)>=0){score+=12;hit=true;}
+      if(subjects.indexOf(token)>=0){score+=8;hit=true;}
+      if(abstracts.indexOf(token)>=0){score+=3;hit=true;}
+      if(!hit)return 0;
+    }
+    return score|| (phrase?0:1);
+  }
+  function matchHint(record,tokens){
+    var titles=[record.name,record.nameTc,record.nameSc].join(' ').toLowerCase();
+    var subject=(record.subjects||[]).find(function(item){var text=item.toLowerCase();return tokens.some(function(token){return text.indexOf(token)>=0&&titles.indexOf(token)<0;});});
+    return subject?'Keyword: '+subject:'';
+  }
+  function renderSearchPage(){
+    var total=csdiState.matches.length,start=csdiState.page*csdiState.pageSize,page=csdiState.matches.slice(start,start+csdiState.pageSize);
+    csdiResults.textContent='';
+    page.forEach(function(item){appendDataset(csdiResults,item.record,{showMeta:true,query:csdiState.query,hint:item.hint});});
+    var pager=document.getElementById('csdi-pager'),from=total?start+1:0,to=Math.min(total,start+csdiState.pageSize);
+    pager.hidden=total<=csdiState.pageSize;document.getElementById('csdi-page').textContent=from+'–'+to+' of '+total;
+    document.getElementById('csdi-prev').disabled=start<=0;document.getElementById('csdi-next').disabled=to>=total;
+  }
+  async function searchCsdi(page){
+    var query=csdiState.query,department=csdiState.department,seq=++csdiState.searchSeq;
+    csdiStatus.textContent=departmentIndex?'Searching WFS datasets…':'Preparing the WFS catalogue…';csdiResults.textContent='';document.getElementById('csdi-pager').hidden=true;
     try{
-      var u=new URL('https://portal.csdi.gov.hk/geoportal/csw');
-      var params={service:'CSW',version:'2.0.2',request:'GetRecords',typeNames:'csw:Record',outputSchema:'http://www.opengis.net/cat/csw/2.0.2',resultType:'results',startPosition:String(start),maxRecords:String(csdiState.pageSize),elementSetName:'full',sortBy:'dc:identifier:A',q:query};
-      Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});var res=await fetchWithTimeout(u.toString(),{},30000);if(!res.ok)throw new Error('HTTP '+res.status);
-      var xml=new DOMParser().parseFromString(await res.text(),'application/xml');if(xml.querySelector('parsererror'))throw new Error('Invalid XML');
-      var results=Array.from(xml.getElementsByTagNameNS('*','SearchResults'))[0];if(!results)throw new Error('No catalogue results');if(seq!==csdiState.searchSeq)return;
-      var records=direct(results,'Record');var total=Number(results.getAttribute('numberOfRecordsMatched'))||0;csdiState.next=Math.max(0,Number(results.getAttribute('nextRecord'))||0);var supported=0;
-      records.forEach(function(rec){var record=readCsdiRecord(rec);if(!record)return;supported++;appendDataset(csdiResults,record);});
-      csdiStatus.textContent=total ? total+' catalogue matches; '+supported+' WFS dataset'+(supported===1?'':'s')+' on this page.' : 'No catalogue matches found.';
-      var pager=document.getElementById('csdi-pager');pager.hidden=total===0;document.getElementById('csdi-page').textContent='Page '+(Math.floor((start-1)/csdiState.pageSize)+1);
-      document.getElementById('csdi-prev').disabled=start<=1;document.getElementById('csdi-next').disabled=!csdiState.next;
+      await loadDepartments();if(seq!==csdiState.searchSeq)return;
+      var tokens=query?searchTokens(query):[];
+      if(query&&!tokens.length){csdiStatus.textContent='Enter at least two letters, or a Chinese keyword.';return;}
+      var matches=[];
+      (catalogueRecords||[]).forEach(function(record){
+        if(department&&record.creator!==department)return;
+        var score=query?scoreCsdiRecord(record,query,tokens):1;if(!score)return;
+        matches.push({record:record,score:score,hint:query?matchHint(record,tokens):''});
+      });
+      matches.sort(function(a,b){return b.score-a.score||a.record.name.localeCompare(b.record.name);});
+      csdiState.matches=matches;csdiState.page=Math.max(0,Math.min(page||0,Math.ceil(matches.length/csdiState.pageSize)-1));
+      var scope=department?' in '+department:'',label=query?' match “'+query+'”'+scope:scope;
+      csdiStatus.textContent=matches.length?matches.length+' WFS dataset'+(matches.length===1?'':'s')+label+'.':'No WFS datasets'+(query?' match “'+query+'”':'')+scope+'. Try another keyword or browse Departments.';
+      renderSearchPage();
     }catch(err){if(seq!==csdiState.searchSeq)return;csdiStatus.textContent='Could not search the CSDI catalogue. Please try again.';console.warn('CSDI catalogue:',err);}
   }
-  document.getElementById('csdi-search-form').addEventListener('submit',function(e){e.preventDefault();var q=document.getElementById('csdi-query').value.trim();if(!q)return;csdiState.query=q;searchCsdi(1);});
-  document.getElementById('csdi-prev').addEventListener('click',function(){if(csdiState.start>1)searchCsdi(Math.max(1,csdiState.start-csdiState.pageSize));});
-  document.getElementById('csdi-next').addEventListener('click',function(){if(csdiState.next)searchCsdi(csdiState.next);});
+  var csdiSearchTimer=null,catalogueRecords=null;
+  function queueCsdiSearch(){clearTimeout(csdiSearchTimer);csdiSearchTimer=setTimeout(function(){var q=document.getElementById('csdi-query').value.trim(),department=document.getElementById('csdi-search-dept').value;if(q&&!searchTokens(q).length&&!department)return;csdiState.query=q;csdiState.department=department;if(!q&&!department){csdiResults.textContent='';csdiStatus.textContent='';document.getElementById('csdi-pager').hidden=true;return;}searchCsdi(0);},250);}
+  document.getElementById('csdi-search-form').addEventListener('submit',function(e){e.preventDefault();clearTimeout(csdiSearchTimer);var q=document.getElementById('csdi-query').value.trim(),department=document.getElementById('csdi-search-dept').value;csdiState.query=q;csdiState.department=department;if(!q&&!department)return;searchCsdi(0);});
+  document.getElementById('csdi-query').addEventListener('input',queueCsdiSearch);
+  document.getElementById('csdi-search-dept').addEventListener('change',function(){csdiState.department=this.value;if(csdiState.query||this.value)searchCsdi(0);else{csdiResults.textContent='';csdiStatus.textContent='';document.getElementById('csdi-pager').hidden=true;}});
+  document.getElementById('csdi-prev').addEventListener('click',function(){if(csdiState.page>0){csdiState.page--;renderSearchPage();}});
+  document.getElementById('csdi-next').addEventListener('click',function(){if((csdiState.page+1)*csdiState.pageSize<csdiState.matches.length){csdiState.page++;renderSearchPage();}});
 
   // ---------- Feature-information popup ----------
   var popup=document.getElementById('feature-popup'),popupContent=document.getElementById('feature-popup-content');

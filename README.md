@@ -16,7 +16,7 @@ Explore Hong Kong on a map that combines historic survey maps, town plans, and a
 4. Under **Overlays · hkgeotiles.app (WMTS)**, expand a group and check one or more historic maps or aerial photographs. Use global opacity, per-layer controls, ordering, and presets. Select **Refresh** to sync the available WMTS layers.
 5. Use **Measure** for geodesic distance or area, **Bookmarks** for saved views, and **Share** to copy a URL containing the current extent, basemap, and overlays.
 6. To add CSDI data, use **CSDI WFS**:
-   - **Search** for a dataset by keyword, or choose **Departments** to browse by data provider.
+   - **Search** ranks WFS datasets by English or Chinese title, department, and keyword. Use the department filter to narrow the results, or choose **Departments** to browse by data provider.
    - Select **Show layers** on a dataset, then check the WFS layer you want to display. Use the result-page controls to browse more search results.
    - In **Selected CSDI layers**, pause or resume loading, remove a layer, or select **Refresh data** to fetch it again.
 7. Click a CSDI feature on the map to inspect its attributes. The department legend explains the colors and symbols used for selected WFS layers.
