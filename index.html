@@ -1282,9 +1282,11 @@
     map.getView().animate({center:coordinate,zoom:Math.max(map.getView().getMinZoom(),zoom||Math.max(map.getView().getZoom(),15)),duration:500});
     if(label)setMapStatus(label);
   }
+  function normalizeHkgCode(code){return code.replace(/[\s-]/g,'').toUpperCase();}
+  function isHkgCode(code){var clean=normalizeHkgCode(code);return [2,4,6].includes(clean.length)&&/^[0-9ABCDEFGHJKMNPQRSTVWXYZ]+$/.test(clean);}
   function decodeHkgCode(code){
-    var clean=code.replace(/[\s-]/g,'').toUpperCase();
-    if(!/^[0-9ABCDEFGHJKMNPQRSTVWXYZ]+$/.test(clean)||![2,4,6].includes(clean.length))throw new Error('Invalid HKGCode');
+    var clean=normalizeHkgCode(code);
+    if(!isHkgCode(clean))throw new Error('Invalid HKGCode');
     var values=Array.from(clean).map(function(character){return HKG_ALPHABET.indexOf(character);});
     var size=clean.length===2?2000:clean.length===4?100:5;
     var east=800000+values[0]*2000,north=800000+values[1]*2000;
@@ -1293,18 +1295,19 @@
     return [east+size/2,north+size/2];
   }
   function coordinateCandidate(value){
-    var input=value.trim().toUpperCase().replace(/[;,]+/g,' '),numbers=input.match(/[+-]?\d+(?:\.\d+)?/g);
+    var input=value.trim().toUpperCase().replace(/[;,]+/g,' '),compact=input.replace(/[\s-]/g,'');
+    if([2,4,6].includes(compact.length)&&/^[0-9ABCDEFGHJKMNPQRSTVWXYZ]+$/.test(compact)){
+      var hk=decodeHkgCode(compact);return ol.proj.transform(hk,'EPSG:2326','EPSG:3857');
+    }
+    try{var mgrsPoint=mgrs.toPoint(compact);if(Array.isArray(mgrsPoint))return ol.proj.fromLonLat(mgrsPoint);}catch(err){}
+    var numbers=input.match(/[+-]?\d+(?:\.\d+)?/g);
     if(numbers&&numbers.length>=2){
       var first=Number(numbers[0]),second=Number(numbers[1]);
       var isHk=first>=700000&&second>=700000;
       var latlon=(!isHk&&Math.abs(first)<=90&&Math.abs(second)<=180)?[second,first]:(!isHk&&Math.abs(first)<=180&&Math.abs(second)<=90)?[first,second]:null;
-      if(isHk)return ol.proj.fromLonLat(ol.proj.transform([first,second],'EPSG:2326','EPSG:4326'));
+      if(isHk)return ol.proj.transform([first,second],'EPSG:2326','EPSG:3857');
       if(latlon)return ol.proj.fromLonLat(latlon);
     }
-    if(/^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{2,6}$/.test(input.replace(/-/g,''))){
-      if([2,4,6].includes(input.length)){var hk=decodeHkgCode(input);return ol.proj.transform(hk,'EPSG:2326','EPSG:3857');}
-    }
-    try{var mgrsPoint=mgrs.toPoint(input.replace(/\s/g,''));if(Array.isArray(mgrsPoint))return ol.proj.fromLonLat(mgrsPoint);}catch(err){}
     return null;
   }
   function addSearchResult(label,coordinate,detail){
@@ -1314,6 +1317,12 @@
   }
   toolSearch.addEventListener('submit',async function(event){
     event.preventDefault();var query=searchInput.value.trim();if(!query)return;
+    if(isHkgCode(query)){
+      var hk80=decodeHkgCode(query),code=normalizeHkgCode(query),hk80Text='E '+Number(hk80[0].toFixed(1))+' · N '+Number(hk80[1].toFixed(1));
+      searchInput.value=hk80Text;
+      flyTo(ol.proj.transform(hk80,'EPSG:2326','EPSG:3857'),16,code+' → HK1980 '+hk80Text);
+      return;
+    }
     var coordinate=coordinateCandidate(query);
     if(coordinate){flyTo(coordinate,16,'Coordinate located: '+query);return;}
     searchResults.hidden=false;searchMessage.textContent='Searching OpenStreetMap…';searchResultList.textContent='';
