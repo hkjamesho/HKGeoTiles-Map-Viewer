@@ -257,36 +257,37 @@
       ['2817662c503bd457','HE08 (1970)',0,20,true]
     ]},
     { name:'Victoria & Early City Plans', layers:[
-      ['59b81de772b9b145','City of Victoria (1889)',1,20],
-      ['7736e94939242aad','Victoria (1889)',1,20],
-      ['63a248e13d15313a','Victoria (1897)',1,20],
+      ['59b81de772b9b145','City of Victoria Hong Kong (1889)',1,20],
+      ['7736e94939242aad','HM Victoria (1889)',1,20],
       ['41be0dee7a2d1bf0','HH45 1897 Hong Kong Map',10,20],
-      ['c8b896d71a7bf759','OLD600 1:600 (1922)',0,20],
-      ['d081e553c4657c13','OLD600 1:600 PNG (1922)',0,20]
+      ['c8b896d71a7bf759','OLD600 (1922)',0,20],
+      ['d081e553c4657c13','OLD600 (1922) (PNG)',0,20]
     ]},
     { name:'Aerial Photos (DOP1000)', layers:[
-      ['3aee2d450cac12d9','DOP1000 (1963)',0,20],
-      ['4d3e08d545fcad06','DOP1000 (1976)',0,20],
+      ['3aee2d450cac12d9','DOP1000 (1963P)',0,20],
+      ['4d3e08d545fcad06','DOP1000 (1976P)',0,20],
       ['77431ee682d0bb4d','DOP1000 (1982P)',10,20]
     ]},
     { name:'Urban Town Plans', layers:[
       ['182a37c51e3119a9','Hong Kong Island (2001)',10,18],
-      ['43896dccb12e469f','Tuen Mun & Yuen Long (1999)',10,18],
-      ['494cdbab074c6e13','Tuen Mun & Yuen Long (2002)',10,18],
-      ['e75c7f75fb8834ff','Tuen Mun & Yuen Long (2004)',10,18],
-      ['cfc72fe760e3bb01','Tuen Mun & Yuen Long (2011)',10,18],
-      ['da4b3c6e428961f1','NT North & Tai Po (2002)',10,18],
-      ['7fb9ad477bf1845d','NT North & Tai Po (2007)',10,18],
-      ['a589b979066b18c2','NT North & Tai Po (2012)',10,18],
-      ['f3e60a5e10b45c22','Sha Tin & Ma On Shan (2001)',10,18],
-      ['fb94f4e2c8951cb7','Sha Tin & Ma On Shan (2007)',10,18],
-      ['f43c05ef27c10d32','Sha Tin & Ma On Shan (2013)',10,18],
-      ['49d7a4eec40cc6bc','Sai Kung & Tseung Kwan O (2003)',10,18],
-      ['5dc2ab8a79ae9080','Sai Kung & Tseung Kwan O (2008)',10,18],
-      ['5d0a118277f7a1eb','Tsuen Wan / Kwai Tsing / Lantau (2002)',10,18],
-      ['a7bf23285897aab2','Tsuen Wan / Kwai Tsing / Lantau (2008)',10,18]
+      ['43896dccb12e469f','Tuen Mun and Yuen Long (1999)',10,18],
+      ['494cdbab074c6e13','Tuen Mun and Yuen Long (2002)',10,18],
+      ['e75c7f75fb8834ff','Tuen Mun and Yuen Long (2004)',10,18],
+      ['cfc72fe760e3bb01','Tuen Mun and Yuen Long (2011)',10,18],
+      ['da4b3c6e428961f1','NT North and Tai Po (2002)',10,18],
+      ['7fb9ad477bf1845d','NT North and Tai Po (2007)',10,18],
+      ['a589b979066b18c2','NT North and Tai Po (2012)',10,18],
+      ['f3e60a5e10b45c22','Sha Tin and Ma On Shan (2001)',10,18],
+      ['fb94f4e2c8951cb7','Sha Tin and Ma On Shan (2007)',10,18],
+      ['f43c05ef27c10d32','Sha Tin and Ma On Shan (2013)',10,18],
+      ['49d7a4eec40cc6bc','Sai Kung and Tseung Kwan O (2003)',10,18],
+      ['5dc2ab8a79ae9080','Sai Kung and Tseung Kwan O (2008)',10,18],
+      ['5d0a118277f7a1eb','Tsuen Wan Kwai Tsing and Lantau Island (2002)',10,18],
+      ['a7bf23285897aab2','Tsuen Wan Kwai Tsing and Lantau Island (2008)',10,18]
     ]},
     { name:'iB Series', layers:[
+      ['0482c573de5819f3','iB1000',10,20],
+      ['1f3f2afaf335cccb','iB5000',10,18],
       ['3fcd5faea44ed75a','iB10000',10,18],
       ['81569b9630b3436e','iB20000',10,18]
     ]},
@@ -294,6 +295,14 @@
       ['d8e7ac3d6a7a3fd8','DOP5000 (1982)',10,18],
       ['5aad7c9f661680ab','DOP5000 (2023)',10,19],
       ['691c26035b720992','TDOP (2025)',10,18]
+    ]},
+    { name:'Topographic Series (HP1C)', layers:[
+      ['ca6d715059f04a93','HP1C (1961–1969)',10,20],
+      ['42af14a2c3097c76','HP1C (1970–1980)',10,20]
+    ]},
+    { name:'Cadastral Plans (T600 / T1200)', layers:[
+      ['ac030a2f3ef54d53','T600 / T1200 (1935–1959)',10,20],
+      ['fbe1095bb1bf8a51','T600 / T1200 (1960–1965)',10,20]
     ]}
   ];
 
@@ -415,13 +424,22 @@
     if (/^(?:WebP|PNG)-DOP1000-/i.test(title)) return 'Aerial Photos (DOP1000)';
     if (/^(?:WebP|PNG)-(?:DOP5000|TDOP)-/i.test(title)) return 'Aerial Photos (DOP5000)';
     if (/^(?:WebP|PNG)-iB(?:1000|5000|10000|20000)(?:-|$)/i.test(title)) return 'iB Series';
+    if (/^(?:WebP|PNG)-HP1C-/i.test(title)) return 'Topographic Series (HP1C)';
+    if (/^(?:WebP|PNG)-T600-T1200-/i.test(title)) return 'Cadastral Plans (T600 / T1200)';
     if (/^(?:WebP|PNG)-(?:City.of.Victoria|HM-Victoria|OLD600|HH45)/i.test(title)) return 'Victoria & Early City Plans';
     return 'Other layers';
   }
   function friendlyTitle(title){
-    return title.replace(/^(?:WebP|PNG)-/i, '').replace(/-Z\d+-Z\d+$/i, '')
+    var isPng=/^PNG-/i.test(title);
+    var label=title.replace(/^(?:WebP|PNG)-/i, '').replace(/-Z\d+-Z\d+$/i, '')
       .replace(/^(?:HIST|UrbanTown)-/i, '').replace(/_/g, ' ').replace(/-+/g, ' ')
-      .replace(/\s+/g, ' ').trim().replace(/\s((?:18|19|20)\d{2}[A-Za-z]?)$/, ' ($1)') || title;
+      .replace(/HongKong(?=(?:18|19|20)\d{2})/, 'Hong Kong ')
+      .replace(/T600 T1200/, 'T600 / T1200')
+      .replace(/\s+/g, ' ').trim();
+    label=label.replace(/\s((?:18|19|20)\d{2})\s((?:18|19|20)\d{2})$/, ' ($1–$2)')
+      .replace(/\s((?:18|19|20)\d{2}[A-Za-z]?)$/, ' ($1)');
+    if(isPng)label+=' (PNG)';
+    return label || title;
   }
   async function fetchWithTimeout(url, options, timeoutMs){
     options=options||{};timeoutMs=timeoutMs||30000;
@@ -447,17 +465,16 @@
     refresh.disabled = true;
     status.textContent = 'Checking for new layers…';
     try {
-      var response = await fetchWithTimeout(WMTS_URL + '?SERVICE=WMTS&REQUEST=GetCapabilities', {cache:'no-store'});
+      var response = await fetchWithTimeout(WMTS_URL + '?SERVICE=WMTS&REQUEST=GetCapabilities', {cache:'no-store'}, 60000);
       if (!response.ok) throw new Error('HTTP ' + response.status);
       var xml = new DOMParser().parseFromString(await response.text(), 'application/xml');
       if (xml.querySelector('parsererror')) throw new Error('Invalid capabilities');
       var contents = Array.from(xml.getElementsByTagNameNS('*','Contents'))[0];
       if (!contents) throw new Error('Missing catalogue');
-      var known = new Set(overlayLayers.map(function(l){return l.get('overlayId');}));
-      var added = 0;
+      var live = new Map();
       direct(contents,'Layer').forEach(function(entry){
         var id = text(entry,'Identifier'), title = text(entry,'Title');
-        if (!id || !title || known.has(id)) return;
+        if (!id || !title || live.has(id)) return;
         var link = direct(entry,'TileMatrixSetLink').find(function(n){return text(n,'TileMatrixSet') === 'GoogleMapsCompatible';});
         if (!link || !direct(entry,'Format').some(function(n){return n.textContent.trim() === 'image/png';}) ||
             !direct(entry,'Style').some(function(n){return text(n,'Identifier') === 'default';})) return;
@@ -471,16 +488,37 @@
         if (!levels.length) return;
         var minZ = Math.min.apply(null,levels), maxZ = Math.max.apply(null,levels);
         if (minZ < 0 || maxZ > 30) return;
-        var groupName = classify(title);
-        var group = groups.find(function(g){return g.name === groupName;});
-        if (!group){ group = {name:groupName, layers:[]}; groups.push(group); }
-        var row = [id, friendlyTitle(title), minZ, maxZ, false];
-        group.layers.push(row);
-        map.addLayer(createOverlay(row));
-        known.add(id); added++;
+        live.set(id,{title:title,minZ:minZ,maxZ:maxZ});
       });
-      if (added) renderGroups();
-      status.textContent = added ? 'Added ' + added + ' new layer' + (added === 1 ? '' : 's') + '.' : 'Layer list is up to date.';
+      if (!live.size) throw new Error('No compatible layers found');
+      var known = new Set(overlayLayers.map(function(l){return l.get('overlayId');})),added = 0,removed = 0,updated = 0;
+      groups.forEach(function(group){
+        group.layers=group.layers.filter(function(row){
+          var current=live.get(row[0]),layer=row[5];
+          if(!current){
+            if(layer){map.removeLayer(layer);var index=overlayLayers.indexOf(layer);if(index>=0)overlayLayers.splice(index,1);}
+            known.delete(row[0]);removed++;return false;
+          }
+          var label=friendlyTitle(current.title),rangeChanged=row[2]!==current.minZ||row[3]!==current.maxZ;
+          if(row[1]!==label||rangeChanged)updated++;
+          row[1]=label;row[2]=current.minZ;row[3]=current.maxZ;
+          if(layer&&rangeChanged){
+            var wasVisible=layer.getVisible(),oldIndex=overlayLayers.indexOf(layer);
+            map.removeLayer(layer);if(oldIndex>=0)overlayLayers.splice(oldIndex,1);
+            layer=createOverlay(row);layer.setVisible(wasVisible);map.addLayer(layer);
+          }else if(layer)layer.set('title',label);
+          return true;
+        });
+      });
+      live.forEach(function(info,id){
+        if(known.has(id))return;
+        var groupName=classify(info.title),group=groups.find(function(g){return g.name===groupName;});
+        if(!group){group={name:groupName,layers:[]};groups.push(group);}
+        var row=[id,friendlyTitle(info.title),info.minZ,info.maxZ,false];group.layers.push(row);map.addLayer(createOverlay(row));added++;
+      });
+      groups=groups.filter(function(group){return group.layers.length;});
+      renderGroups();
+      status.textContent='Synced '+live.size+' layers'+(added?' · '+added+' added':'')+(removed?' · '+removed+' removed':'')+(updated?' · '+updated+' updated':'')+'.';
     } catch (err) {
       status.textContent = 'Could not check for new layers. Existing layers are still available.';
       console.warn('WMTS catalogue refresh failed:', err);
