@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" role="img" aria-labelledby="title description">
+  <title id="title">HK GeoTiles Map Viewer interface overview</title>
+  <desc id="description">Illustration of the viewer, with basemap and historic layer controls on the left and a Hong Kong map area on the right.</desc>
+  <rect width="1200" height="680" rx="18" fill="#eef2f5"/>
+  <rect x="18" y="18" width="1164" height="644" rx="12" fill="#fff" stroke="#cbd5df" stroke-width="2"/>
+  <rect x="19" y="19" width="1162" height="76" rx="11" fill="#173b5e"/>
+  <path d="M19 83h1162v12H19z" fill="#173b5e"/>
+  <text x="44" y="54" fill="#fff" font-family="Arial, sans-serif" font-size="25" font-weight="700">HK GeoTiles + CSDI</text>
+  <text x="44" y="78" fill="#d9e8f5" font-family="Arial, sans-serif" font-size="14">Historic maps, aerial photos, and Hong Kong open data</text>
+
+  <rect x="32" y="112" width="330" height="532" rx="10" fill="#f8fafc" stroke="#d8e0e8"/>
+  <text x="52" y="145" fill="#25364a" font-family="Arial, sans-serif" font-size="18" font-weight="700">Base map</text>
+  <g font-family="Arial, sans-serif" font-size="14" fill="#34465a">
+    <circle cx="57" cy="174" r="7" fill="#2474b8"/><circle cx="57" cy="174" r="3" fill="#fff"/>
+    <text x="76" y="179">LandsD Basemap</text>
+    <circle cx="57" cy="202" r="7" fill="none" stroke="#8795a3" stroke-width="2"/>
+    <text x="76" y="207">LandsD Imagery</text>
+    <circle cx="57" cy="230" r="7" fill="none" stroke="#8795a3" stroke-width="2"/>
+    <text x="76" y="235">Esri World Topo</text>
+    <circle cx="57" cy="258" r="7" fill="none" stroke="#8795a3" stroke-width="2"/>
+    <text x="76" y="263">Esri World Imagery</text>
+  </g>
+  <path d="M50 282h294" stroke="#d8e0e8"/>
+  <text x="52" y="311" fill="#25364a" font-family="Arial, sans-serif" font-size="18" font-weight="700">Overlays · HK GeoTiles WMTS</text>
+  <text x="52" y="339" fill="#687789" font-family="Arial, sans-serif" font-size="13">Opacity</text>
+  <rect x="112" y="331" width="184" height="7" rx="4" fill="#c9d7e4"/>
+  <rect x="112" y="331" width="145" height="7" rx="4" fill="#2474b8"/>
+  <circle cx="257" cy="334.5" r="8" fill="#fff" stroke="#2474b8" stroke-width="3"/>
+  <text x="307" y="339" fill="#687789" font-family="Arial, sans-serif" font-size="13">85%</text>
+  <rect x="48" y="354" width="298" height="37" rx="6" fill="#fff" stroke="#d8e0e8"/>
+  <path d="m62 369 5 5 5-5" fill="none" stroke="#526579" stroke-width="2"/>
+  <text x="84" y="378" fill="#34465a" font-family="Arial, sans-serif" font-size="14" font-weight="700">Historic Survey Maps</text>
+  <g font-family="Arial, sans-serif" font-size="13" fill="#34465a">
+    <rect x="64" y="405" width="15" height="15" rx="2" fill="#fff" stroke="#97a5b2"/>
+    <text x="88" y="417">HG11 (1892)</text>
+    <rect x="64" y="432" width="15" height="15" rx="2" fill="#fff" stroke="#97a5b2"/>
+    <text x="88" y="444">HD12A (1904)</text>
+    <rect x="64" y="459" width="15" height="15" rx="2" fill="#2474b8"/>
+    <path d="m67 466 3 3 6-7" fill="none" stroke="#fff" stroke-width="2"/>
+    <text x="88" y="471">HE08 (1970)</text>
+  </g>
+  <path d="M50 490h294" stroke="#d8e0e8"/>
+  <text x="52" y="520" fill="#25364a" font-family="Arial, sans-serif" font-size="18" font-weight="700">CSDI WFS layers</text>
+  <rect x="50" y="535" width="140" height="34" rx="6" fill="#e5f1fb" stroke="#a8cce8"/>
+  <text x="120" y="557" text-anchor="middle" fill="#17649e" font-family="Arial, sans-serif" font-size="14" font-weight="700">Search</text>
+  <rect x="197" y="535" width="145" height="34" rx="6" fill="#fff" stroke="#d8e0e8"/>
+  <text x="269" y="557" text-anchor="middle" fill="#526579" font-family="Arial, sans-serif" font-size="14">Departments</text>
+  <rect x="50" y="581" width="292" height="42" rx="6" fill="#fff" stroke="#cbd5df"/>
+  <text x="64" y="607" fill="#8795a3" font-family="Arial, sans-serif" font-size="14">Search CSDI datasets...</text>
+  <rect x="252" y="586" width="82" height="32" rx="5" fill="#2474b8"/>
+  <text x="293" y="607" text-anchor="middle" fill="#fff" font-family="Arial, sans-serif" font-size="14" font-weight="700">Search</text>
+
+  <rect x="378" y="112" width="788" height="532" rx="10" fill="#e8f0e8" stroke="#d8e0e8"/>
+  <path d="M380 257 510 183l75 22 42 84-43 57-112 16-93-43zm250-105 109 27 59 63-32 78-99 24-67-48 14-81zm231 15 131 20 76 58-25 79-116 13-70-63 15-51zM417 441l97-52 88 33 26 79-58 59-117-23zm224-14 108-69 87 30 32 89-63 69-121-22-37-48zm245-1 96-44 93 33 48 85-84 57-104-31-50-46z" fill="#c9dccb" stroke="#a4c1a7" stroke-width="3"/>
+  <path d="M399 226c105 34 127 89 225 78s132-61 236-25 155 84 274 52M403 366c92-61 139-43 224 6s134 47 211 5 131-54 236-6M432 489c114-53 171-38 233 15s129 41 192-4 131-44 213 6M552 161c-36 64-29 117 4 168s44 91 15 164m177-269c-34 66-22 122 12 164s48 82 22 154m190-273c-36 65-29 121 11 166s42 71 20 124" fill="none" stroke="#fff" stroke-width="8" opacity=".95"/>
+  <path d="M399 226c105 34 127 89 225 78s132-61 236-25 155 84 274 52M403 366c92-61 139-43 224 6s134 47 211 5 131-54 236-6M432 489c114-53 171-38 233 15s129 41 192-4 131-44 213 6M552 161c-36 64-29 117 4 168s44 91 15 164m177-269c-34 66-22 122 12 164s48 82 22 154m190-273c-36 65-29 121 11 166s42 71 20 124" fill="none" stroke="#c2bda9" stroke-width="2"/>
+  <g fill="#e5a14d" stroke="#fff" stroke-width="3">
+    <circle cx="665" cy="378" r="10"/><circle cx="828" cy="294" r="10"/><circle cx="949" cy="439" r="10"/>
+  </g>
+  <g fill="#fff" stroke="#2474b8" stroke-width="2">
+    <rect x="778" y="403" width="15" height="15" transform="rotate(45 785.5 410.5)"/>
+    <rect x="1018" y="339" width="15" height="15" transform="rotate(45 1025.5 346.5)"/>
+  </g>
+  <rect x="950" y="131" width="194" height="47" rx="8" fill="#fff" stroke="#d8e0e8"/>
+  <text x="967" y="151" fill="#25364a" font-family="Arial, sans-serif" font-size="14" font-weight="700">Department legend</text>
+  <circle cx="969" cy="165" r="5" fill="#e5a14d"/>
+  <text x="981" y="170" fill="#526579" font-family="Arial, sans-serif" font-size="11">WFS feature symbols</text>
+  <rect x="1022" y="559" width="120" height="53" rx="8" fill="#fff" stroke="#d8e0e8"/>
+  <text x="1034" y="580" fill="#526579" font-family="Arial, sans-serif" font-size="12">Map coordinates</text>
+  <text x="1034" y="598" fill="#25364a" font-family="Arial, sans-serif" font-size="12" font-weight="700">22.28, 114.16</text>
+</svg>
