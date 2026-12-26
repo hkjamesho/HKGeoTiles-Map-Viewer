@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HK GeoTiles — CSDI WFS Map Viewer v1.2.1</title>
+<title>HK GeoTiles — CSDI WFS Map Viewer v1.2.2</title>
 <script>
   try{document.documentElement.dataset.theme=localStorage.getItem('hkgeotiles-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');}catch(e){document.documentElement.dataset.theme='light';}
 </script>
@@ -160,12 +160,6 @@
   .measure-actions,.preset-actions,.layer-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
   .measure-actions .tool-chip,.preset-actions .tool-chip{min-width:0;height:30px;padding:0 9px;font-size:11px}
   .bookmark-name{flex:1;min-width:110px;height:30px;border:1px solid var(--border);border-radius:5px;padding:5px 7px;font:inherit;background:var(--canvas)}
-  .compare-control{position:absolute;left:0;right:0;top:0;bottom:0;z-index:22;pointer-events:none}
-  .compare-line{position:absolute;top:0;bottom:0;left:50%;width:3px;transform:translateX(-50%);background:var(--canvas);box-shadow:0 0 0 1px rgba(0,0,0,.55);pointer-events:none}
-  .compare-handle{position:absolute;left:50%;top:50%;width:44px;height:56px;transform:translate(-50%,-50%);border:1px solid var(--border);background:var(--canvas);border-radius:6px;display:grid;place-items:center;box-shadow:0 3px 12px rgba(0,0,0,.28);pointer-events:auto;cursor:ew-resize;color:var(--seal);font:700 18px/1 system-ui,sans-serif;touch-action:none;user-select:none;padding:0}
-  .compare-handle:active,.compare-handle[aria-pressed="true"]{color:#fff;background:var(--seal);border-color:var(--seal)}
-  .compare-handle:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-  .compare-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
   .bookmark-list{display:grid;gap:6px;max-height:180px;overflow:auto}
   .bookmark-row{display:flex;align-items:center;gap:6px;padding:6px;border:1px solid var(--border);border-radius:5px}
   .bookmark-row button:first-child{flex:1;border:0;background:transparent;text-align:left;cursor:pointer;font:inherit;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -200,7 +194,6 @@
     .map-search{top:8px;left:8px;width:min(330px,calc(100% - 16px))}
     .map-tools{right:8px;bottom:154px}
     .map-panel{right:52px;bottom:64px}
-    .compare-control{bottom:58px}
     header{min-height:50px;padding:7px 10px;gap:9px}
     .brand-logo{width:34px;height:34px}
     header h1{font-size:15px}
@@ -221,7 +214,7 @@
   <header>
     <img class="brand-logo" src="assets/Hkgeotiles-logo-preview_(1).png" alt="香港圖磚 original red seal logo" width="40" height="40">
     <div class="brand-copy">
-      <h1>HK GeoTiles + CSDI<span class="app-version">v1.2.1</span></h1>
+      <h1>HK GeoTiles + CSDI<span class="app-version">v1.2.2</span></h1>
       <p>Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
     </div>
     <div class="theme-chip" role="group" aria-label="Interface theme">
@@ -299,7 +292,6 @@
     </form>
     <div id="map-tools" class="map-tools" role="toolbar" aria-label="Map tools">
       <button class="tool-icon" id="tool-locate" type="button" title="My location" aria-label="My location" aria-pressed="false">⌖</button>
-      <button class="tool-icon" id="tool-compare" type="button" title="Swipe compare" aria-label="Swipe compare" aria-pressed="false">↔</button>
       <button class="tool-icon" id="tool-measure" type="button" title="Measure distance or area" aria-label="Measure distance or area" aria-pressed="false">⌁</button>
       <button class="tool-icon" id="tool-bookmarks" type="button" title="Bookmarks" aria-label="Bookmarks" aria-pressed="false">★</button>
       <button class="tool-icon" id="tool-share" type="button" title="Copy share link" aria-label="Copy share link">↗</button>
@@ -319,10 +311,6 @@
       <div class="map-panel-head"><strong>Search</strong><button class="map-panel-close" type="button" data-close-panel="search-results" aria-label="Close search results">×</button></div>
       <div id="search-result-list"></div><p class="tool-message" id="search-message"></p>
     </section>
-    <div id="compare-control" class="compare-control" hidden>
-      <div class="compare-line" id="compare-line"></div><button class="compare-handle" id="compare-handle" type="button" aria-label="Drag to compare map layers" aria-pressed="false" title="Drag left or right; use arrow keys for fine adjustment">↔</button>
-      <input class="compare-input" id="compare-split" type="range" min="3" max="97" value="50" tabindex="-1" aria-hidden="true">
-    </div>
     <div id="map-crosshair" class="map-crosshair" aria-hidden="true"><span></span></div>
     <div id="coords" role="status" aria-live="polite" aria-atomic="true">
       <div class="coord-title">Map centre</div>
@@ -552,18 +540,17 @@
       lab.className = 'row';
       var inp = document.createElement('input');
       inp.type = 'checkbox'; inp.checked = on;
-      inp.addEventListener('change', function(){layer.setVisible(inp.checked);if(!inp.checked&&compareLayer===layer)stopCompare();updateCount();renderGroups();});
+      inp.addEventListener('change', function(){layer.setVisible(inp.checked);updateCount();renderGroups();});
       var sp = document.createElement('span'); sp.textContent = title;
       var zr = document.createElement('span'); zr.className = 'badge';zr.textContent = 'z' + minZ + '\u2013' + maxZ;
       var layerSelect=document.createElement('button');layerSelect.type='button';layerSelect.className='layer-select';layerSelect.textContent='⋮';layerSelect.title='Layer controls';layerSelect.setAttribute('aria-label','Controls for '+title);layerSelect.addEventListener('click',function(e){e.preventDefault();wrapper.classList.toggle('active');});
       lab.append(inp,sp,zr,layerSelect);
       var actions=document.createElement('div');actions.className='layer-actions';
       var own=document.createElement('input');own.type='range';own.min='0';own.max='100';own.value=String(Math.round((Number(layer.get('ownOpacity'))||1)*100));own.setAttribute('aria-label',title+' opacity');own.title='Layer opacity';own.addEventListener('input',function(){layer.set('ownOpacity',Number(own.value)/100);applyOverlayOpacity(layer);});
-      var compare=document.createElement('button');compare.type='button';compare.className='tool-chip';compare.textContent='Swipe';compare.title='Compare this layer with the basemap';compare.addEventListener('click',function(){startCompare(layer);});
       var order=document.createElement('span');order.className='layer-order';
       var down=document.createElement('button');down.type='button';down.className='tool-chip';down.textContent='↓';down.title='Move layer down';down.setAttribute('aria-label','Move '+title+' down');down.addEventListener('click',function(){moveOverlay(layer,-1);});
       var up=document.createElement('button');up.type='button';up.className='tool-chip';up.textContent='↑';up.title='Move layer up';up.setAttribute('aria-label','Move '+title+' up');up.addEventListener('click',function(){moveOverlay(layer,1);});
-      order.append(down,up);actions.append(own,compare,order);wrapper.append(lab,actions);items.append(wrapper);
+      order.append(down,up);actions.append(own,order);wrapper.append(lab,actions);items.append(wrapper);
     });
     det.append(items);
     groupBox.append(det);
@@ -703,7 +690,7 @@
       var visible=preset==='historic'?/Survey|Victoria|Town Plans/.test(group.name):preset==='aerial'?/Aerial/.test(group.name):preset==='default'&&row[0]==='2817662c503bd457';
       row[5].setVisible(!!visible);
     });});
-    if(compareLayer&&!compareLayer.getVisible())stopCompare();renderGroups();
+    renderGroups();
   }
   document.querySelectorAll('[data-overlay-preset]').forEach(function(button){button.addEventListener('click',function(){applyOverlayPreset(button.dataset.overlayPreset);});});
 
@@ -1266,9 +1253,9 @@
   map.on('moveend',updateCentreCoordinates);
   requestAnimationFrame(updateCentreCoordinates);
 
-  // ---------- Search, compare, measure, locate, bookmarks and share ----------
+  // ---------- Search, measure, locate, bookmarks and share ----------
   var mapViewport=map.getViewport();
-  ['map-search','map-tools','measure-panel','bookmark-panel','search-results','compare-control'].forEach(function(id){mapViewport.append(document.getElementById(id));});
+  ['map-search','map-tools','measure-panel','bookmark-panel','search-results'].forEach(function(id){mapViewport.append(document.getElementById(id));});
   var toolSearch=document.getElementById('map-search'),searchInput=document.getElementById('map-search-input'),searchResults=document.getElementById('search-results'),searchMessage=document.getElementById('search-message'),searchResultList=document.getElementById('search-result-list');
   function setMapStatus(message){document.getElementById('measure-panel').hidden=true;document.getElementById('bookmark-panel').hidden=true;searchResults.hidden=false;searchResultList.textContent='';searchMessage.textContent=message;}
   function flyTo(coordinate,zoom,label){
@@ -1315,45 +1302,14 @@
     }catch(err){searchMessage.textContent='Search is unavailable. Coordinate search still works.';console.warn('Place search:',err);}
   });
 
-  var compareLayer=null,compareVisibility=[],comparePrerender=null,comparePostrender=null,compareControl=document.getElementById('compare-control'),compareSplit=document.getElementById('compare-split'),compareLine=document.getElementById('compare-line'),compareHandle=document.getElementById('compare-handle'),compareDragging=false,compareRenderPending=false;
-  function positionCompare(){
-    var value=Math.max(3,Math.min(97,Number(compareSplit.value)));compareSplit.value=value;
-    compareLine.style.left=value+'%';compareHandle.style.left=value+'%';
-    if(!compareRenderPending){compareRenderPending=true;requestAnimationFrame(function(){compareRenderPending=false;map.render();});}
-  }
-  function setCompareFromPointer(event){
-    var rect=compareControl.getBoundingClientRect();
-    compareSplit.value=Math.max(3,Math.min(97,(event.clientX-rect.left)/rect.width*100));positionCompare();
-  }
-  function stopCompare(){
-    if(compareLayer){if(comparePrerender)compareLayer.un('prerender',comparePrerender);if(comparePostrender)compareLayer.un('postrender',comparePostrender);}
-    compareVisibility.forEach(function(item){item.layer.setVisible(item.visible);});compareVisibility=[];compareLayer=null;compareControl.hidden=true;document.getElementById('tool-compare').setAttribute('aria-pressed','false');map.render();
-  }
-  function startCompare(layer){
-    stopCompare();layer=layer||overlayLayers.filter(function(item){return item.getVisible();}).sort(function(a,b){return b.getZIndex()-a.getZIndex();})[0];
-    if(!layer){setMapStatus('Enable a WMTS overlay first, then start swipe comparison.');return;}
-    compareLayer=layer;compareVisibility=overlayLayers.filter(function(item){return item!==layer;}).map(function(item){return {layer:item,visible:item.getVisible()};});compareVisibility.forEach(function(item){item.layer.setVisible(false);});layer.setVisible(true);
-    comparePrerender=function(event){var context=event.context,size=map.getSize();context.save();context.beginPath();context.rect(0,0,size[0]*Number(compareSplit.value)/100,size[1]);context.clip();};
-    comparePostrender=function(event){event.context.restore();};layer.on('prerender',comparePrerender);layer.on('postrender',comparePostrender);
-    compareControl.hidden=false;document.getElementById('tool-compare').setAttribute('aria-pressed','true');compareSplit.value=50;positionCompare();renderGroups();
-  }
-  compareHandle.addEventListener('pointerdown',function(event){event.preventDefault();event.stopPropagation();compareDragging=true;compareHandle.setAttribute('aria-pressed','true');compareHandle.setPointerCapture(event.pointerId);setCompareFromPointer(event);});
-  compareHandle.addEventListener('pointermove',function(event){if(!compareDragging)return;event.preventDefault();event.stopPropagation();setCompareFromPointer(event);});
-  compareHandle.addEventListener('pointerup',function(event){if(!compareDragging)return;compareDragging=false;compareHandle.setAttribute('aria-pressed','false');compareHandle.releasePointerCapture(event.pointerId);event.stopPropagation();});
-  compareHandle.addEventListener('pointercancel',function(){compareDragging=false;compareHandle.setAttribute('aria-pressed','false');});
-  compareHandle.addEventListener('dblclick',function(event){event.preventDefault();compareSplit.value=50;positionCompare();});
-  compareHandle.addEventListener('keydown',function(event){var delta=event.shiftKey?5:1;if(event.key==='ArrowLeft')compareSplit.value=Number(compareSplit.value)-delta;else if(event.key==='ArrowRight')compareSplit.value=Number(compareSplit.value)+delta;else if(event.key==='Home')compareSplit.value=3;else if(event.key==='End')compareSplit.value=97;else return;event.preventDefault();positionCompare();});
-  document.getElementById('tool-compare').addEventListener('click',function(){if(compareLayer)stopCompare();else startCompare();});
-  map.on('moveend',function(){if(compareLayer)map.render();});
-
   var geolocation=new ol.Geolocation({projection:map.getView().getProjection(),tracking:false,trackingOptions:{enableHighAccuracy:true,maximumAge:10000,timeout:10000}}),positionFeature=new ol.Feature(),accuracyFeature=new ol.Feature();
   positionFeature.setStyle(new ol.style.Style({image:new ol.style.Circle({radius:7,fill:new ol.style.Fill({color:'#2783DE'}),stroke:new ol.style.Stroke({color:'#fff',width:3})})}));
   accuracyFeature.setStyle(new ol.style.Style({fill:new ol.style.Fill({color:'rgba(39,131,222,.12)'}),stroke:new ol.style.Stroke({color:'rgba(39,131,222,.65)',width:1.5})}));
-  geolocation.on('change:position',function(){var position=geolocation.getPosition();positionFeature.setGeometry(position?new ol.geom.Point(position):null);if(position&&geolocation.getTracking()){flyTo(position,16,'Device location found.');}});
+  geolocation.on('change:position',function(){var position=geolocation.getPosition();positionFeature.setGeometry(position?new ol.geom.Point(position):null);});
   geolocation.on('change:accuracyGeometry',function(){accuracyFeature.setGeometry(geolocation.getAccuracyGeometry()||null);});
-  geolocation.on('error',function(){setMapStatus('Could not access device location. Check browser location permission.');document.getElementById('tool-locate').setAttribute('aria-pressed','false');geolocation.setTracking(false);});
+  geolocation.on('error',function(){var button=document.getElementById('tool-locate');button.title='Could not access device location. Check browser location permission.';button.setAttribute('aria-pressed','false');geolocation.setTracking(false);});
   var locationLayer=new ol.layer.Vector({source:new ol.source.Vector({features:[accuracyFeature,positionFeature]}),zIndex:3000});map.addLayer(locationLayer);locationLayer.set('toolLayer',true);
-  document.getElementById('tool-locate').addEventListener('click',function(){var tracking=!geolocation.getTracking();geolocation.setTracking(tracking);this.setAttribute('aria-pressed',String(tracking));if(!tracking){positionFeature.setGeometry(null);accuracyFeature.setGeometry(null);}else setMapStatus('Waiting for device location…');});
+  document.getElementById('tool-locate').addEventListener('click',function(){var tracking=!geolocation.getTracking();geolocation.setTracking(tracking);this.setAttribute('aria-pressed',String(tracking));this.title=tracking?'Showing device location without moving the map.':'My location';if(!tracking){positionFeature.setGeometry(null);accuracyFeature.setGeometry(null);}});
 
   var measureSource=new ol.source.Vector(),measureLayer=new ol.layer.Vector({source:measureSource,style:new ol.style.Style({stroke:new ol.style.Stroke({color:'#BD171C',width:3}),fill:new ol.style.Fill({color:'rgba(189,23,28,.14)'}),image:new ol.style.Circle({radius:5,fill:new ol.style.Fill({color:'#fff'}),stroke:new ol.style.Stroke({color:'#BD171C',width:2})})}),zIndex:3001});
   map.addLayer(measureLayer);measureLayer.set('toolLayer',true);var measureInteraction=null,measurePanel=document.getElementById('measure-panel');
@@ -1370,7 +1326,7 @@
   function activeBaseId(){var layer=baseLayers.find(function(item){return item.getVisible();});return layer?layer.get('baseId'):'none';}
   function mapState(){
     var centre=ol.proj.toLonLat(map.getView().getCenter());
-    return {center:[centre[0],centre[1]],zoom:map.getView().getZoom(),base:activeBaseId(),overlays:overlayLayers.filter(function(layer){return layer.getVisible();}).map(function(layer){return layer.get('overlayId');}),compare:compareLayer?compareLayer.get('overlayId'):null,split:Number(compareSplit.value)};
+    return {center:[centre[0],centre[1]],zoom:map.getView().getZoom(),base:activeBaseId(),overlays:overlayLayers.filter(function(layer){return layer.getVisible();}).map(function(layer){return layer.get('overlayId');})};
   }
   function applyMapState(state){
     if(!state||!Array.isArray(state.center)||!state.center.every(Number.isFinite))return;
@@ -1378,18 +1334,18 @@
     document.querySelectorAll('#basemaps input[data-base-id]').forEach(function(input){input.checked=input.dataset.baseId===baseId;});
     overlayLayers.forEach(function(layer){layer.setVisible(Array.isArray(state.overlays)&&state.overlays.includes(layer.get('overlayId')));});
     map.getView().setCenter(ol.proj.fromLonLat(state.center));if(Number.isFinite(state.zoom))map.getView().setZoom(state.zoom);
-    var compare=overlayLayers.find(function(layer){return layer.get('overlayId')===state.compare;});if(compare){compareSplit.value=Number.isFinite(state.split)?state.split:50;startCompare(compare);}else stopCompare();renderGroups();
+    renderGroups();
   }
   function stateUrl(){
-    var state=mapState(),url=new URL(location.href);url.hash='';url.searchParams.set('c',state.center.map(function(value){return value.toFixed(6);}).join(','));url.searchParams.set('z',state.zoom.toFixed(2));url.searchParams.set('b',state.base);url.searchParams.set('l',state.overlays.join('.'));if(state.compare)url.searchParams.set('cmp',state.compare+':'+state.split);else url.searchParams.delete('cmp');return url;
+    var state=mapState(),url=new URL(location.href);url.hash='';url.searchParams.set('c',state.center.map(function(value){return value.toFixed(6);}).join(','));url.searchParams.set('z',state.zoom.toFixed(2));url.searchParams.set('b',state.base);url.searchParams.set('l',state.overlays.join('.'));url.searchParams.delete('cmp');return url;
   }
   async function copyShareLink(){
     var url=stateUrl().toString();try{await navigator.clipboard.writeText(url);setMapStatus('Share link copied to clipboard.');}catch(err){searchInput.value=url;searchInput.select();setMapStatus('Share link is selected in the search box. Copy it manually.');}
   }
   document.getElementById('tool-share').addEventListener('click',copyShareLink);
   function restoreUrlState(){
-    var params=new URL(location.href).searchParams,centre=(params.get('c')||'').split(',').map(Number),cmp=(params.get('cmp')||'').split(':');
-    if(centre.length===2&&centre.every(Number.isFinite)){applyMapState({center:centre,zoom:Number(params.get('z')),base:params.get('b'),overlays:(params.get('l')||'').split('.').filter(Boolean),compare:cmp[0]||null,split:Number(cmp[1])});}
+    var params=new URL(location.href).searchParams,centre=(params.get('c')||'').split(',').map(Number);
+    if(centre.length===2&&centre.every(Number.isFinite)){applyMapState({center:centre,zoom:Number(params.get('z')),base:params.get('b'),overlays:(params.get('l')||'').split('.').filter(Boolean)});}
   }
   restoreUrlState();
 
