@@ -1,5 +1,5 @@
 import { t, uiLang, onLanguageChange } from './i18n.js';
-import { map, hk80ToMap } from './map.js';
+import { map, hk80ToMap, mapToHk80 } from './map.js';
 
 // ---------- Selectable coordinate grids ----------
 var gridMode='off',gridDetail='auto',GRID_KEY='hkgeotiles-grid',GRID_DETAIL_KEY='hkgeotiles-grid-detail';
@@ -14,18 +14,23 @@ var gridSource=new ol.source.Vector(),gridLayer=new ol.layer.Vector({
   source:gridSource,zIndex:2900,declutter:true,visible:gridMode!=='off',style:function(feature){
     var dark=document.documentElement.dataset.theme==='dark',mode=feature.get('gridMode')||gridMode;
     var styles={
-      wgs84:{color:dark?'rgba(255,76,76,.96)':'rgba(190,20,20,.92)',lineDash:null,width:1.6,text:dark?'#FFE0E0':'#891515'},
-      hk1980:{color:dark?'rgba(63,238,151,.96)':'rgba(8,126,70,.92)',lineDash:[12,5],width:1.5,text:dark?'#CFFFF0':'#075D38'},
-      mgrs:{color:dark?'rgba(93,174,255,.96)':'rgba(16,92,185,.92)',lineDash:[12,4,3,4],width:1.6,text:dark?'#DCEAFF':'#124E91'},
-      hkgcode:{color:dark?'rgba(255,192,64,.98)':'rgba(180,105,0,.94)',lineDash:[3,4],width:1.6,text:dark?'#FFF0C2':'#754400'}
+      wgs84:{color:'#ff6060',text:dark?'#FFE0E0':'#891515'},
+      hk1980:{color:'#3fee97',text:dark?'#CFFFF0':'#075D38'},
+      mgrs:{color:'#5daeff',text:dark?'#DCEAFF':'#124E91'},
+      hkgcode:{color:'#16e0f3',text:'#16e0f3'}
     },style=styles[mode]||styles.wgs84;
-    if(feature.get('kind')==='guide')return new ol.style.Style({stroke:new ol.style.Stroke({color:dark?'rgba(255,192,64,.6)':'rgba(150,85,0,.6)',width:1,lineDash:[2,6]})});
-    if(feature.get('kind')==='label')return new ol.style.Style({text:new ol.style.Text({
+    if(feature.get('kind')!=='label'){
+      var guide=feature.get('kind')==='guide',dash=guide?[6,4]:undefined;
+      return [
+        new ol.style.Style({stroke:new ol.style.Stroke({color:'rgba(0,0,0,.55)',width:guide?2.2:3,lineDash:dash})}),
+        new ol.style.Style({stroke:new ol.style.Stroke({color:style.color,width:guide?1:1.5,lineDash:dash})})
+      ];
+    }
+    return new ol.style.Style({text:new ol.style.Text({
       text:feature.get('label')||'',font:'700 11px system-ui,sans-serif',
       textAlign:'center',textBaseline:'middle',
-      fill:new ol.style.Fill({color:style.text}),stroke:new ol.style.Stroke({color:dark?'rgba(23,24,22,.96)':'rgba(255,255,255,.96)',width:4})
+      fill:new ol.style.Fill({color:style.text}),stroke:new ol.style.Stroke({color:dark||mode==='hkgcode'?'rgba(23,24,22,.96)':'rgba(255,255,255,.96)',width:4})
     })});
-    return new ol.style.Style({stroke:new ol.style.Stroke({color:style.color,width:style.width,lineDash:style.lineDash||undefined})});
   }
 });
 gridLayer.set('toolLayer',true);map.addLayer(gridLayer);
@@ -95,7 +100,7 @@ function drawHkLine(axis,fixed,low,high){
     var line=[];
     for(var value=from;value<to;value+=500)line.push(project(value));
     line.push(project(to));
-    addLine(line,gridMode==='hkgcode'&&fixed%2000!==0);
+    addLine(line,gridMode==='hkgcode'?fixed%2000!==0&&fixed%1000===0:fixed%10000!==0);
   }
 }
 
@@ -113,6 +118,14 @@ function gridSpacing(){
   var active=spacing===100?'site':spacing===coarse?'10000':'1000';
   var detail=document.getElementById('grid-spacing');
   detail.textContent=choice===active?'':'→ '+gridDetailSelect.querySelector('[value="'+active+'"]').text;
+  if(gridMode==='hkgcode'&&hkMask){
+    var centre=mapToHk80(map.getView().getCenter());
+    if(hkMask.intersectsCoordinate(centre)&&centre[0]>=800000&&centre[0]<864000&&centre[1]>=800000&&centre[1]<848000){
+      var code=HKCoords.encodeHkgCode(centre).slice(0,spacing===100?4:2);
+      var scale=spacing===100?t('grid-m',{n:100}):gridUnit(spacing);
+      detail.textContent=(choice===active?'':scale+' · ')+code;
+    }
+  }
   return spacing;
 }
 function refreshGridOptions(){
@@ -139,7 +152,8 @@ function drawUtmZone(zone,west,south,east,north,spacing){
   var boundary=ol.proj.fromLonLat([114,0])[0];
   var lineStep=spacing;
   var labelStep=spacing*gridStride(spacing,spacing===100?80:96);
-  function drawLine(start,end){
+  var majorStep=spacing===100?1000:10000;
+  function drawLine(start,end,guide){
     var segments=Math.ceil(Math.max(end[0]-start[0],end[1]-start[1])/5000);
     var line=[],previous,wasInside;
     for(var index=0;index<=segments;index++){
@@ -149,18 +163,18 @@ function drawUtmZone(zone,west,south,east,north,spacing){
       if(previous&&inside!==wasInside){
         var ratio=(boundary-previous[0])/(point[0]-previous[0]);
         line.push([boundary,previous[1]+ratio*(point[1]-previous[1])]);
-        if(!inside){addLine(line);line=[];}
+        if(!inside){addLine(line,guide);line=[];}
       }
       if(inside)line.push(point);
       previous=point;wasInside=inside;
     }
-    addLine(line);
+    addLine(line,guide);
   }
   for(var eastLine=ceilGrid(bounds[0],lineStep);eastLine<=bounds[2];eastLine+=lineStep){
-    drawLine([eastLine,bounds[1]],[eastLine,bounds[3]]);
+    drawLine([eastLine,bounds[1]],[eastLine,bounds[3]],eastLine%majorStep!==0);
   }
   for(var northLine=ceilGrid(bounds[1],lineStep);northLine<=bounds[3];northLine+=lineStep){
-    drawLine([bounds[0],northLine],[bounds[2],northLine]);
+    drawLine([bounds[0],northLine],[bounds[2],northLine],northLine%majorStep!==0);
   }
   for(var easting=floorGrid(bounds[0],labelStep)+spacing/2;easting<bounds[2];easting+=labelStep){
     for(var northing=floorGrid(bounds[1],labelStep)+spacing/2;northing<bounds[3];northing+=labelStep){
@@ -186,10 +200,10 @@ function redrawGrid(){
   }else if(gridMode==='wgs84'){
     var step=spacing/100000,decimals=spacing===10000?2:3;
     for(var lon=ceilGrid(west,step);lon<=east;lon+=step){
-      addLine([ol.proj.fromLonLat([lon,south]),ol.proj.fromLonLat([lon,north])]);
+      addLine([ol.proj.fromLonLat([lon,south]),ol.proj.fromLonLat([lon,north])],Math.round(lon*100)%10!==0);
     }
     for(var lat=ceilGrid(south,step);lat<=north;lat+=step){
-      addLine([ol.proj.fromLonLat([west,lat]),ol.proj.fromLonLat([east,lat])]);
+      addLine([ol.proj.fromLonLat([west,lat]),ol.proj.fromLonLat([east,lat])],Math.round(lat*100)%10!==0);
     }
     var labelStep=step*gridStride(spacing,98);
     for(var latitude=floorGrid(south,labelStep)+step/2;latitude<=north;latitude+=labelStep){
