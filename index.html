@@ -3,11 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HK GeoTiles — CSDI WFS Map Viewer v1.5.2</title>
-<script>
-  try{document.documentElement.dataset.theme=localStorage.getItem('hkgeotiles-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');}catch(e){document.documentElement.dataset.theme='light';}
-</script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10/ol.css">
+<title>HK GeoTiles — CSDI WFS Map Viewer v1.5.3</title>
+<script src="js/theme-init.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.11.0/ol.css" integrity="sha384-Jpg1uvTciFJuHq+90Ly0/2SKRT9yS5OhbIN5FuFoFWji9fc44ok8xxO88CJi8Z5W" crossorigin="anonymous">
 <style>
   :root{
     --text:#2C2C2B; --secondary:#7D7A75; --canvas:#FFFFFF; --soft:#F9F8F7;
@@ -249,7 +247,7 @@
   <header>
     <img class="brand-logo" src="assets/Hkgeotiles-logo-preview_(1).png" alt="香港圖磚 original red seal logo" width="40" height="40">
     <div class="brand-copy">
-      <h1>HK GeoTiles + CSDI<span class="app-version">v1.5.2</span></h1>
+      <h1>HK GeoTiles + CSDI<span class="app-version">v1.5.3</span></h1>
       <p data-i18n="subtitle">Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
     </div>
     <div class="header-controls">
@@ -406,10 +404,10 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/ol@10/dist/ol.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/proj4@2/dist/proj4.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ol@10.11.0/dist/ol.js" integrity="sha384-rwbCGPbgxLkcQaFvIra1Vz3KBT1yBeF2/1VgLs/gCCNCJ61GHJGimHpkufVKcqap" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/proj4@2.23.1/dist/proj4.js" integrity="sha384-w52ORsRFXqv0izs2YugQ9RUa3Fl356ip1SNnZK9QWpYxelnL1CM5VHysCWW2wvQZ" crossorigin="anonymous"></script>
 <script src="js/hkcoords.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mgrs@2.0.0/dist/mgrs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mgrs@2.0.0/dist/mgrs.min.js" integrity="sha384-wfxqph3QmcjpMRUBghNCcBu34WRkMJlOb2RUJ+dKsRhGZykXluuPJclupj0XHqu/" crossorigin="anonymous"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

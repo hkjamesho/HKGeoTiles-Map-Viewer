@@ -7,13 +7,13 @@ var popup=document.getElementById('feature-popup'),popupContent=document.getElem
 var popupOverlay=new ol.Overlay({element:popup,positioning:'bottom-center',offset:[0,-8],stopEvent:true,autoPan:{animation:{duration:200}}});map.addOverlay(popupOverlay);
 function closePopup(){popup.hidden=true;popupOverlay.setPosition(undefined);}
 document.getElementById('feature-popup-close').addEventListener('click',closePopup);
-var URL_PATTERN=/https?:\/\/[^\s<>"']+/g;
+var URL_PATTERN=/https:\/\/[^\s<>"']+/g;
 // Linkify URLs in attribute text without using innerHTML, keeping values safe.
 function appendPopupValue(value,text){
   URL_PATTERN.lastIndex=0;var match,last=0,linked=false;
   while((match=URL_PATTERN.exec(text))){
     var raw=match[0].replace(/[.,;:!?)\]]+$/,''),trail=match[0].slice(raw.length),href=null;
-    try{var parsed=new URL(raw);if(parsed.protocol==='http:'||parsed.protocol==='https:')href=parsed.toString();}catch(e){}
+    try{var parsed=new URL(raw);if(parsed.protocol==='https:')href=parsed.toString();}catch(e){}
     if(!href)continue;
     if(match.index>last)value.append(document.createTextNode(text.slice(last,match.index)));
     var a=document.createElement('a');a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=raw;
