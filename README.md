@@ -4,9 +4,9 @@ Explore Hong Kong on a map that combines historic survey maps, town plans, and a
 
 **[Open the live demo](https://hkgeotiles-map.app)**
 
-![Illustration of the viewer layout, layer controls, and map](docs/viewer-overview.svg)
+![HK GeoTiles Map Viewer showing live map tiles and controls](docs/viewer-overview.png)
 
-*Interface illustration; map tiles and data are loaded live by the viewer.*
+*Current desktop view; map tiles and data are loaded live by the viewer.*
 
 ## How to use the viewer
 
@@ -23,13 +23,13 @@ Explore Hong Kong on a map that combines historic survey maps, town plans, and a
 
 Use **English / 中文** in the title bar to switch the interface language. The choice is saved on this device.
 
-On mobile, use the **Base maps**, **WMTS**, and **CSDI WFS** tabs to switch between layer controls.
+On mobile and tablet, zoom `+` / `−` controls stay at the top-right. Location, measurement, bookmarks, and sharing are arranged in a touch-sized tool rail below them. Use the **Base maps**, **WMTS**, and **CSDI WFS** bottom tabs to switch between layer controls.
 
 ## How it works
 
 **HK border** toggles the supplied HKSAR boundary and 31 numbered reference points. Select a point for its description and WGS84 coordinates. The same closed line clips HK1980 and HKGCode grids even when hidden. The dataset combines an updated northern district outline with marine segments based on [State Council Order No. 221](https://www.basiclaw.gov.hk/filemanager/content/tc/files/basiclawtext/basiclawtext_doc9.pdf). It is a research display, not a certified survey. Points do not necessarily correspond to physical markers.
 
-This is a client-side web map: OpenLayers renders the map, and the browser requests map tiles and catalogue/WFS data directly from the configured services. Historic-map overlays use HK GeoTiles GeoServer WMTS; CSDI datasets are discovered through the CSDI catalogue and loaded from their WFS endpoints. There is no application server or account required. HKGCode search uses the Lands Department nested-grid centre. HK1980 latitude and longitude are not WGS84: the viewer converts the HK1980 grid to ITRF96/WGS84 with the Lands Department datum transformation before placing it on the map, and shows the two geographic positions separately. The reusable conversion is in [js/hkcoords.js](js/hkcoords.js) (`HKCoords` in the browser, or `require('./js/hkcoords.js')` in Node with `proj4` installed).
+This is a client-side web map: OpenLayers renders the map, and the browser requests map tiles and catalogue/WFS data directly from the configured services. Historic-map overlays use HK GeoTiles GeoServer WMTS; CSDI datasets are discovered through the CSDI catalogue and loaded from their WFS endpoints. There is no application server or account required. HKGCode search uses the Lands Department nested-grid centre. HK1980 grid coordinates are not WGS84: the viewer applies the Lands Department datum transformation for map placement and shows WGS84, MGRS, HK1980 grid easting/northing, and HKGCode values in the coordinate panel. The reusable conversion is in [js/hkcoords.js](js/hkcoords.js) (`HKCoords` in the browser, or `require('./js/hkcoords.js')` in Node with `proj4` installed).
 
 CSDI WFS data may load in batches. When browser storage is available, downloaded batches are cached on that device for up to seven days, so the viewer can restore them on a later visit. The cache is local to the browser; it is not shared between devices. Internet access and availability of the upstream map and data services are required.
 
@@ -57,7 +57,9 @@ Then open <http://localhost:8000>. Serve the viewer over HTTP or HTTPS so the br
 - `js/controls.js` — theme, sidebar, mobile navigation and fullscreen
 - `js/hkcoords.js` — shared HK1980, WGS84 and HKGCode conversions
 - `assets/` — original branding and other static assets
-- `docs/viewer-overview.svg` — illustrative diagram of the viewer interface
+- `docs/viewer-overview.png` — current desktop screenshot of the viewer
+- `Caddyfile` — production static server and browser security headers
+- `Dockerfile` — Railway-compatible container configuration
 
 ## Data sources
 
@@ -65,4 +67,4 @@ Then open <http://localhost:8000>. Serve the viewer over HTTP or HTTPS so the br
 - [CSDI Portal](https://portal.csdi.gov.hk/) — catalogue and WFS datasets
 - [Lands Department, HKSAR Government](https://www.landsd.gov.hk/) and [Esri](https://www.esri.com/) — basemap tiles
 
-OpenLayers and Proj4 are loaded from [jsDelivr](https://www.jsdelivr.com/).
+OpenLayers, Proj4, and MGRS are loaded from [jsDelivr](https://www.jsdelivr.com/) at exact versions with Subresource Integrity verification.
