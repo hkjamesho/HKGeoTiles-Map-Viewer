@@ -21,9 +21,8 @@ map.getViewport().append(crosshair,coords);
 function coordinateDirection(value,positive,negative){return HKCoords.formatSignedDegrees(value,positive,negative);}
 function updateCentreCoordinates(){
   var centre=map.getView().getCenter();if(!centre)return;
-  var lonlat=ol.proj.toLonLat(centre),hk=mapToHk80(centre),hkll=HKCoords.hk80ToGeographic(hk);
+  var lonlat=ol.proj.toLonLat(centre),hk=mapToHk80(centre);
   document.getElementById('coord-wgs84').textContent=coordinateDirection(lonlat[1],'N','S')+', '+coordinateDirection(lonlat[0],'E','W');
-  document.getElementById('coord-hk1980-ll').textContent=coordinateDirection(hkll[1],'N','S')+', '+coordinateDirection(hkll[0],'E','W');
   try{document.getElementById('coord-mgrs').textContent=mgrs.forward(lonlat,5);}
   catch(err){document.getElementById('coord-mgrs').textContent=t('unavailable');}
   document.getElementById('coord-hk1980').textContent='E '+Math.round(hk[0])+' · N '+Math.round(hk[1]);
