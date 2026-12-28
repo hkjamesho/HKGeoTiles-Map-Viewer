@@ -47,7 +47,7 @@ var groups = [
     ['b3ea98cc8b90497a','HG13 (1954)',0,20],
     ['037ca05f6a9f87b7','HG41 (1958)',1,20],
     ['3f51707fd26bb7a3','HD25 (1963)',1,20],
-    ['2817662c503bd457','HE08 (1970)',0,20,true]
+    ['2817662c503bd457','HE08 (1970)',0,20]
   ]},
   { name:'Victoria & Early City Plans', layers:[
     ['59b81de772b9b145','City of Victoria Hong Kong (1889)',1,20],

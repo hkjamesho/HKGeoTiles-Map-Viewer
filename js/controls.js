@@ -15,6 +15,11 @@ themeButtons.forEach(function(button){button.addEventListener('click',function()
 var savedTheme=null;try{savedTheme=localStorage.getItem(THEME_KEY);}catch(err){}
 setTheme(savedTheme||(window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'),false);
 
+var helpButton=document.getElementById('tool-map-help'),helpDialog=document.getElementById('map-help-dialog'),helpCloseButton=helpDialog.querySelector('.map-help-close');
+helpButton.addEventListener('click',function(){helpDialog.showModal();helpButton.setAttribute('aria-expanded','true');});
+helpCloseButton.addEventListener('click',function(){helpDialog.close();});
+helpDialog.addEventListener('close',function(){helpButton.setAttribute('aria-expanded','false');});
+
 // ---------- Desktop/tablet sidebar collapse ----------
 var panelToggle=document.getElementById('panel-toggle'),layerPanel=document.getElementById('panel'),desktopMedia=window.matchMedia('(min-width:761px)'),SIDEBAR_KEY='hkgeotiles-sidebar-collapsed';
 function setSidebarCollapsed(collapsed,persist){
@@ -33,6 +38,20 @@ function syncSidebarForViewport(){
   setSidebarCollapsed(collapsed,false);
 }
 desktopMedia.addEventListener('change',syncSidebarForViewport);syncSidebarForViewport();
+
+var mapLegend=document.getElementById('map-legend'),compactMapMedia=window.matchMedia('(max-width:1100px)');
+function syncLegendForViewport(){mapLegend.open=!compactMapMedia.matches;}
+compactMapMedia.addEventListener('change',syncLegendForViewport);syncLegendForViewport();
+
+var controlsToggle=document.getElementById('tool-search-toggle');
+function setMapControlsVisible(visible){
+  document.body.classList.toggle('map-controls-hidden',!visible);controlsToggle.setAttribute('aria-expanded',String(visible));controlsToggle.setAttribute('aria-pressed',String(visible));
+  var key=visible?'hide-map-controls':'show-map-controls';controlsToggle.title=t(key);controlsToggle.setAttribute('aria-label',controlsToggle.title);controlsToggle.dataset.i18nTitle=key;controlsToggle.dataset.i18nAria=key;
+  requestAnimationFrame(function(){map.updateSize();});
+}
+controlsToggle.addEventListener('click',function(){setMapControlsVisible(document.body.classList.contains('map-controls-hidden'));});
+document.getElementById('map-search-hide').addEventListener('click',function(){setMapControlsVisible(false);controlsToggle.focus();});
+onLanguageChange(function(){var key=document.body.classList.contains('map-controls-hidden')?'show-map-controls':'hide-map-controls';controlsToggle.title=t(key);controlsToggle.setAttribute('aria-label',controlsToggle.title);});
 
 // ---------- Mobile bottom navigation ----------
 function closeMobilePanel(){

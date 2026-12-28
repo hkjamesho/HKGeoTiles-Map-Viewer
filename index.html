@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#bd171c">
 <meta name="apple-mobile-web-app-title" content="HK GeoTiles">
-<title>HK GeoTiles — CSDI WFS Map Viewer v1.5.6</title>
+<title>HK GeoTiles — CSDI WFS Map Viewer v1.5.7</title>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/hkgeotiles-icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/hkgeotiles-icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -43,6 +43,14 @@
   .theme-chip button[aria-pressed="true"]{background:var(--canvas);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
   .theme-chip .theme-icon{font-size:14px;line-height:1}
   .theme-chip button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .map-help{width:min(440px,calc(100vw - 32px));border:1px solid var(--border);border-radius:8px;padding:0;background:var(--canvas);color:var(--text);box-shadow:0 12px 40px rgba(0,0,0,.22)}
+  .map-help::backdrop{background:rgba(18,20,21,.46)}
+  .map-help-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border)}
+  .map-help-head h2{margin:0;font-size:16px;letter-spacing:0}
+  .map-help-close{position:relative;z-index:1;flex:0 0 30px;width:30px;height:30px;border:0;background:var(--soft);color:var(--secondary);border-radius:6px;font-size:20px;line-height:1;cursor:pointer}
+  .map-help-body{padding:14px 18px 18px}
+  .map-help-body ol{margin:0;padding-left:22px;display:grid;gap:10px;font-size:13px;line-height:1.5}
+  .map-help-close:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   #main{display:flex;flex:1;min-height:0;position:relative}
   #panel{
     width:var(--panel-width);flex:0 0 auto;overflow-y:auto;background:var(--soft);
@@ -177,6 +185,22 @@
   .tool-icon:focus-visible,.tool-chip:focus-visible,.map-search input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   .map-tools{position:absolute;right:8px;bottom:8px;z-index:25;display:grid;grid-template-columns:36px;gap:6px}
   .map-tools .tool-icon{box-shadow:0 1px 4px rgba(0,0,0,.12)}
+  body.map-controls-hidden #map-search,
+  body.map-controls-hidden #location-status,
+  body.map-controls-hidden #coords,
+  body.map-controls-hidden #map-legend,
+  body.map-controls-hidden #panel-toggle,
+  body.map-controls-hidden .map-crosshair,
+  body.map-controls-hidden .map-panel,
+  body.map-controls-hidden #map .ol-control,
+  body.map-controls-hidden #map .ol-scale-line{display:none !important}
+  body.map-controls-hidden #map-tools > :not(#tool-search-toggle){display:none}
+  #tool-search-toggle[aria-pressed="false"]{color:var(--accent);border-color:var(--accent)}
+  @media (max-width:760px){
+    body.panel-open #map-tools{display:none}
+    body.panel-open #map-search{visibility:hidden;pointer-events:none}
+    body.panel-open #coords,body.panel-open #map-legend{visibility:hidden;pointer-events:none}
+  }
   #tool-locate[aria-pressed="true"]{color:#2783DE;border-color:#2783DE;box-shadow:0 0 0 3px rgba(39,131,222,.28)}
   .location-marker{position:relative;width:16px;height:16px;border:3px solid #fff;border-radius:50%;background:#2783DE;box-shadow:0 0 0 7px rgba(39,131,222,.28),0 1px 3px rgba(0,0,0,.35);pointer-events:none}
   .location-marker::after{content:"";position:absolute;inset:-9px;border:2px solid rgba(39,131,222,.75);border-radius:50%;animation:location-ring 1.8s ease-out infinite}
@@ -252,8 +276,15 @@
     .map-crosshair::before{top:13px;width:28px}
     .map-crosshair::after{left:13px;height:28px}
     .map-crosshair span{left:11px;top:11px}
-    .map-legend{width:220px;top:8px;right:8px}
+    .map-legend{width:220px;top:64px;right:56px;left:auto}
     .legend-body{max-height:32vh}
+  }
+  @media (max-width:480px){
+    header{display:grid;grid-template-columns:34px minmax(0,1fr) auto;column-gap:7px;padding:7px 10px}
+    .brand-copy{display:block;overflow:hidden}
+    .brand-copy h1{overflow:hidden;text-overflow:ellipsis;font-size:14px}
+    .brand-product,.app-version,.fullscreen-chip{display:none}
+    .header-controls{grid-column:3;margin-left:0;gap:6px}
   }
 </style>
 </head>
@@ -262,7 +293,7 @@
   <header>
     <img class="brand-logo" src="assets/Hkgeotiles-logo-preview_(1).png" alt="香港圖磚 original red seal logo" width="40" height="40">
     <div class="brand-copy">
-      <h1>HK GeoTiles + CSDI<span class="app-version">v1.5.6</span></h1>
+      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.5.7</span></h1>
       <p data-i18n="subtitle">Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
     </div>
     <div class="header-controls">
@@ -273,6 +304,9 @@
       <div class="theme-chip" role="group" data-i18n-aria="theme-group">
         <button type="button" data-theme-choice="light" aria-pressed="true" data-i18n-title="theme-light"><span class="theme-icon" aria-hidden="true">☀</span><span class="theme-label" data-i18n="theme-light-label">Light</span></button>
         <button type="button" data-theme-choice="dark" aria-pressed="false" data-i18n-title="theme-dark"><span class="theme-icon" aria-hidden="true">☾</span><span class="theme-label" data-i18n="theme-dark-label">Dark</span></button>
+      </div>
+      <div class="theme-chip help-chip">
+        <button type="button" id="tool-map-help" aria-controls="map-help-dialog" aria-expanded="false" data-i18n-title="help-title" data-i18n-aria="help-title" title="Basic map instructions" aria-label="Basic map instructions"><span class="theme-icon" aria-hidden="true">?</span><span class="theme-label" data-i18n="help">Guide</span></button>
       </div>
       <div class="theme-chip fullscreen-chip">
         <button type="button" id="tool-fullscreen" aria-pressed="false" data-i18n-title="fullscreen-title" data-i18n-aria="fullscreen-title" title="Zoom to fullscreen" aria-label="Zoom to fullscreen"><span class="theme-icon" id="fullscreen-icon" aria-hidden="true">⛶</span><span class="theme-label" id="fullscreen-label" data-i18n="fullscreen">Fullscreen</span></button>
@@ -344,6 +378,7 @@
     <form id="map-search" class="map-search" role="search">
       <input id="map-search-input" type="search" data-i18n-aria="search-place" aria-label="Search place or coordinates" data-i18n-placeholder="search-placeholder" placeholder="Place, lat lon, MGRS, HK1980, HKGCode">
       <button class="tool-icon" type="submit" data-i18n-title="search-map" data-i18n-aria="search-map" title="Search map" aria-label="Search map">⌕</button>
+      <button class="tool-icon" id="map-search-hide" type="button" data-i18n-title="hide-map-controls" data-i18n-aria="hide-map-controls" title="Hide map controls" aria-label="Hide map controls">×</button>
     </form>
     <div id="location-status" class="location-status" role="status" aria-live="polite" hidden>
       <span class="location-dot" aria-hidden="true"></span>
@@ -351,6 +386,7 @@
       <button class="tool-chip" id="location-show" type="button" data-i18n="locate-show" hidden>Show</button>
     </div>
     <div id="map-tools" class="map-tools" role="toolbar" data-i18n-aria="map-tools" aria-label="Map tools">
+      <button class="tool-icon" id="tool-search-toggle" type="button" aria-controls="map-search map-tools map-legend coords" aria-expanded="true" aria-pressed="true" data-i18n-title="hide-map-controls" data-i18n-aria="hide-map-controls" title="Hide map controls" aria-label="Hide map controls">⌕</button>
       <button class="tool-icon" id="tool-locate" type="button" data-i18n-title="locate-my" data-i18n-aria="locate-my" title="My location" aria-label="My location" aria-pressed="false">⌖</button>
       <button class="tool-icon" id="tool-measure" type="button" data-i18n-title="measure-title" data-i18n-aria="measure-title" title="Measure distance or area" aria-label="Measure distance or area" aria-pressed="false">⌁</button>
       <button class="tool-icon" id="tool-bookmarks" type="button" data-i18n-title="bookmarks" data-i18n-aria="bookmarks" title="Bookmarks" aria-label="Bookmarks" aria-pressed="false">★</button>
@@ -416,6 +452,20 @@
       <button type="button" data-panel="csdi" aria-controls="panel" aria-pressed="false"><span class="mobile-tab-icon" aria-hidden="true">◈</span><span>CSDI WFS</span></button>
     </nav>
   </div>
+  <dialog id="map-help-dialog" class="map-help" aria-labelledby="map-help-heading">
+    <div class="map-help-head">
+      <h2 id="map-help-heading" data-i18n="help-title">Basic map instructions</h2>
+      <button class="map-help-close" type="button" data-i18n-aria="help-close" aria-label="Close instructions">×</button>
+    </div>
+    <div class="map-help-body">
+      <ol>
+        <li data-i18n="help-pan">Drag to move the map. Scroll, use the + / − buttons, or pinch to zoom.</li>
+        <li data-i18n="help-layers">Choose a base map and turn on historic, aerial, or CSDI layers from the layer panel. On mobile, use the bottom tabs.</li>
+        <li data-i18n="help-search">Search for a Hong Kong place or coordinates in the search box at the top of the map.</li>
+        <li data-i18n="help-tools">Use the map tools for your location, measurements, saved views, and sharing. Select a visible feature to inspect it.</li>
+      </ol>
+    </div>
+  </dialog>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/ol@10.11.0/dist/ol.js" integrity="sha384-rwbCGPbgxLkcQaFvIra1Vz3KBT1yBeF2/1VgLs/gCCNCJ61GHJGimHpkufVKcqap" crossorigin="anonymous"></script>
