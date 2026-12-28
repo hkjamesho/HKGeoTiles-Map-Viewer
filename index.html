@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#bd171c">
 <meta name="apple-mobile-web-app-title" content="HK GeoTiles">
-<title>HK GeoTiles — CSDI WFS Map Viewer v1.5.9</title>
+<title>HK GeoTiles — CSDI WFS Map Viewer v1.5.10</title>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/hkgeotiles-icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/hkgeotiles-icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -49,7 +49,9 @@
   .map-help-head h2{margin:0;font-size:16px;letter-spacing:0}
   .map-help-close{position:relative;z-index:1;flex:0 0 30px;width:30px;height:30px;border:0;background:var(--soft);color:var(--secondary);border-radius:6px;font-size:20px;line-height:1;cursor:pointer}
   .map-help-body{padding:14px 18px 18px}
-  .map-help-body ol{margin:0;padding-left:22px;display:grid;gap:10px;font-size:13px;line-height:1.5}
+  .map-help-body ol{margin:0;padding-left:22px;display:grid;gap:12px;font-size:13px;line-height:1.5}
+  .bilingual-title span,.instruction-bilingual span{display:block}
+  .instruction-bilingual span + span{margin-top:3px;color:var(--secondary)}
   .map-help-close:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   #main{display:flex;flex:1;min-height:0;position:relative}
   #panel{
@@ -293,7 +295,7 @@
   <header>
     <img class="brand-logo" src="assets/Hkgeotiles-logo-preview_(1).png" alt="香港圖磚 original red seal logo" width="40" height="40">
     <div class="brand-copy">
-      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.5.9</span></h1>
+      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.5.10</span></h1>
       <p data-i18n="subtitle">Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
     </div>
     <div class="header-controls">
@@ -454,15 +456,15 @@
   </div>
   <dialog id="map-help-dialog" class="map-help" aria-labelledby="map-help-heading">
     <div class="map-help-head">
-      <h2 id="map-help-heading" data-i18n="help-title">Basic map instructions</h2>
+      <h2 id="map-help-heading" class="bilingual-title"><span lang="en">Basic map instructions</span><span lang="zh-Hant">基本地圖使用方法</span></h2>
       <button class="map-help-close" type="button" data-i18n-aria="help-close" aria-label="Close instructions">×</button>
     </div>
     <div class="map-help-body">
       <ol>
-        <li data-i18n="help-pan">Drag to move the map. Scroll, use the + / − buttons, or pinch to zoom.</li>
-        <li data-i18n="help-layers">Choose a base map and turn on historic, aerial, or CSDI layers from the layer panel. On mobile, use the bottom tabs.</li>
-        <li data-i18n="help-search">Search for a Hong Kong place or coordinates in the search box at the top of the map.</li>
-        <li data-i18n="help-tools">Use the map tools for your location, measurements, saved views, and sharing. Select a visible feature to inspect it.</li>
+        <li class="instruction-bilingual"><span lang="en">Drag to move the map. Scroll, use the + / − buttons, or pinch to zoom.</span><span lang="zh-Hant">拖曳以移動地圖；滾動滾輪、使用 + / − 按鈕，或雙指縮放以調整比例。</span></li>
+        <li class="instruction-bilingual"><span lang="en">Choose a base map and turn on historic, aerial, or CSDI layers from the layer panel. On mobile, use the bottom tabs.</span><span lang="zh-Hant">在圖層面板選擇底圖，並開啟歷史地圖、航空照片或 CSDI 圖層。使用手機時，可透過底部分頁操作。</span></li>
+        <li class="instruction-bilingual"><span lang="en">Search for a Hong Kong place or coordinates in the search box at the top of the map.</span><span lang="zh-Hant">在地圖上方的搜尋框輸入香港地點或坐標。</span></li>
+        <li class="instruction-bilingual"><span lang="en">Use the map tools for your location, measurements, saved views, and sharing. Select a visible feature to inspect it.</span><span lang="zh-Hant">使用地圖工具定位裝置、量度距離或面積、儲存視圖及分享。點選畫面上的要素以查看資料。</span></li>
       </ol>
     </div>
   </dialog>
