@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#bd171c">
 <meta name="apple-mobile-web-app-title" content="HK GeoTiles">
-<title>HK GeoTiles — CSDI WFS Map Viewer v1.5.7</title>
+<title>HK GeoTiles — CSDI WFS Map Viewer v1.5.8</title>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/hkgeotiles-icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/hkgeotiles-icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -197,7 +197,7 @@
   body.map-controls-hidden #map-tools > :not(#tool-search-toggle){display:none}
   #tool-search-toggle[aria-pressed="false"]{color:var(--accent);border-color:var(--accent)}
   @media (max-width:760px){
-    body.panel-open #map-tools{display:none}
+    body.panel-open #map-tools > :not(#tool-search-toggle){display:none}
     body.panel-open #map-search{visibility:hidden;pointer-events:none}
     body.panel-open #coords,body.panel-open #map-legend{visibility:hidden;pointer-events:none}
   }
@@ -293,7 +293,7 @@
   <header>
     <img class="brand-logo" src="assets/Hkgeotiles-logo-preview_(1).png" alt="香港圖磚 original red seal logo" width="40" height="40">
     <div class="brand-copy">
-      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.5.7</span></h1>
+      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.5.8</span></h1>
       <p data-i18n="subtitle">Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
     </div>
     <div class="header-controls">

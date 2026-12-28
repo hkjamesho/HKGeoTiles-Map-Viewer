@@ -16,7 +16,7 @@ var savedTheme=null;try{savedTheme=localStorage.getItem(THEME_KEY);}catch(err){}
 setTheme(savedTheme||(window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'),false);
 
 var helpButton=document.getElementById('tool-map-help'),helpDialog=document.getElementById('map-help-dialog'),helpCloseButton=helpDialog.querySelector('.map-help-close');
-helpButton.addEventListener('click',function(){helpDialog.showModal();helpButton.setAttribute('aria-expanded','true');});
+helpButton.addEventListener('click',function(){closeMobilePanel();helpDialog.showModal();helpButton.setAttribute('aria-expanded','true');});
 helpCloseButton.addEventListener('click',function(){helpDialog.close();});
 helpDialog.addEventListener('close',function(){helpButton.setAttribute('aria-expanded','false');});
 
