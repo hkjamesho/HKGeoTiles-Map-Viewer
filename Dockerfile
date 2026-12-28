@@ -1,9 +1,10 @@
 FROM caddy:2.10-alpine
 
 COPY Caddyfile /etc/caddy/Caddyfile
-COPY index.html README.md manifest.webmanifest favicon.ico /srv/
+COPY index.html manifest.webmanifest favicon.ico /srv/
 COPY js /srv/js
 COPY assets /srv/assets
+COPY .well-known /srv/.well-known
 
 EXPOSE 3000
 

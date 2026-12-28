@@ -1,0 +1,4 @@
+Contact: mailto:jamesho@mountaineering-lohas.org
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en, zh-Hant
+Canonical: https://hkgeotiles-map.app/.well-known/security.txt
