@@ -1,5 +1,6 @@
 import { t, onLanguageChange } from './i18n.js';
-import { map, hk80ToMap, fetchWithTimeout, baseLayers, overlayLayers, renderGroups } from './map.js';
+import { map, hk80ToMap, fetchWithTimeout, baseLayers, overlayLayers, renderGroups,
+  setLandsdLabelMode, activeLandsdLabelMode, syncLandsdLabels } from './map.js';
 import { coordinateDirection } from './coordinates.js';
 
 var measureState={key:'measure-prompt'},mapStatusState=null,locateFailed=false;
@@ -117,18 +118,19 @@ document.getElementById('measure-clear').addEventListener('click',function(){mea
 function activeBaseId(){var layer=baseLayers.find(function(item){return item.getVisible();});return layer?layer.get('baseId'):'none';}
 function mapState(){
   var centre=ol.proj.toLonLat(map.getView().getCenter());
-  return {center:[centre[0],centre[1]],zoom:map.getView().getZoom(),base:activeBaseId(),overlays:overlayLayers.filter(function(layer){return layer.getVisible();}).map(function(layer){return layer.get('overlayId');})};
+  return {center:[centre[0],centre[1]],zoom:map.getView().getZoom(),base:activeBaseId(),labels:activeLandsdLabelMode(),overlays:overlayLayers.filter(function(layer){return layer.getVisible();}).map(function(layer){return layer.get('overlayId');})};
 }
 function applyMapState(state){
   if(!state||!Array.isArray(state.center)||!state.center.every(Number.isFinite))return;
   var baseId=state.base||'landsd';baseLayers.forEach(function(layer){layer.setVisible(layer.get('baseId')===baseId);});
   document.querySelectorAll('#basemaps input[data-base-id]').forEach(function(input){input.checked=input.dataset.baseId===baseId;});
+  setLandsdLabelMode(state.labels);syncLandsdLabels();
   overlayLayers.forEach(function(layer){layer.setVisible(Array.isArray(state.overlays)&&state.overlays.includes(layer.get('overlayId')));});
   map.getView().setCenter(ol.proj.fromLonLat(state.center));if(Number.isFinite(state.zoom))map.getView().setZoom(state.zoom);
   renderGroups();
 }
 function stateUrl(){
-  var state=mapState(),url=new URL(location.href);url.hash='';url.searchParams.set('c',state.center.map(function(value){return value.toFixed(6);}).join(','));url.searchParams.set('z',state.zoom.toFixed(2));url.searchParams.set('b',state.base);url.searchParams.set('l',state.overlays.join('.'));url.searchParams.delete('cmp');return url;
+  var state=mapState(),url=new URL(location.href);url.hash='';url.searchParams.set('c',state.center.map(function(value){return value.toFixed(6);}).join(','));url.searchParams.set('z',state.zoom.toFixed(2));url.searchParams.set('b',state.base);url.searchParams.set('ml',state.labels);url.searchParams.set('l',state.overlays.join('.'));url.searchParams.delete('cmp');return url;
 }
 async function copyShareLink(){
   var url=stateUrl().toString();try{await navigator.clipboard.writeText(url);setMapStatus(t('share-copied'),'share-copied');}catch(err){searchInput.value=url;searchInput.select();setMapStatus(t('share-manual'),'share-manual');}
@@ -136,7 +138,7 @@ async function copyShareLink(){
 document.getElementById('tool-share').addEventListener('click',copyShareLink);
 function restoreUrlState(){
   var params=new URL(location.href).searchParams,centre=(params.get('c')||'').split(',').map(Number);
-  if(centre.length===2&&centre.every(Number.isFinite)){applyMapState({center:centre,zoom:Number(params.get('z')),base:params.get('b'),overlays:(params.get('l')||'').split('.').filter(Boolean)});}
+  if(centre.length===2&&centre.every(Number.isFinite)){applyMapState({center:centre,zoom:Number(params.get('z')),base:params.get('b'),labels:params.get('ml'),overlays:(params.get('l')||'').split('.').filter(Boolean)});}
 }
 restoreUrlState();
 

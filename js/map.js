@@ -108,6 +108,40 @@ var baseLayers = basemaps.map(function(b, i){
   });
 });
 
+var landsdLabelMode = 'off';
+var landsdLabelButtons = Array.from(document.querySelectorAll('[data-landsd-label-mode]'));
+var landsdLabelLayers = ['en','tc'].map(function(language){
+  return new ol.layer.Tile({
+    source: new ol.source.XYZ({
+      url: 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/'+language+'/WGS84/{z}/{x}/{y}.png',
+      maxZoom: 20,
+      attributions: '\u00A9 Lands Department, HKSAR Government'
+    }),
+    visible: false,
+    zIndex: 1,
+    properties: { landsdLabelMode: language }
+  });
+});
+function syncLandsdLabels(){
+  var base = baseLayers.find(function(layer){return layer.getVisible();});
+  var landsdActive = base && (base.get('baseId') === 'landsd' || base.get('baseId') === 'landsd-img');
+  landsdLabelLayers.forEach(function(layer){
+    layer.setVisible(!!landsdActive && layer.get('landsdLabelMode') === landsdLabelMode);
+  });
+}
+function setLandsdLabelMode(mode){
+  landsdLabelMode = mode === 'en' || mode === 'tc' ? mode : 'off';
+  landsdLabelButtons.forEach(function(button){
+    button.setAttribute('aria-pressed', String(button.dataset.landsdLabelMode === landsdLabelMode));
+  });
+  syncLandsdLabels();
+  return landsdLabelMode;
+}
+function activeLandsdLabelMode(){return landsdLabelMode;}
+landsdLabelButtons.forEach(function(button){
+  button.addEventListener('click', function(){ setLandsdLabelMode(button.dataset.landsdLabelMode); });
+});
+
 var overlayLayers = [];
 function overlayOpacity(layer){return Number(document.getElementById('opacity').value)/100*(Number(layer.get('ownOpacity'))||1);}
 function applyOverlayOpacity(layer){layer.setOpacity(overlayOpacity(layer));}
@@ -138,7 +172,7 @@ groups.forEach(function(g){ g.layers.forEach(createOverlay); });
 
 var map = new ol.Map({
   target: 'map',
-  layers: baseLayers.concat(overlayLayers),
+  layers: baseLayers.concat(landsdLabelLayers, overlayLayers),
   view: new ol.View({
     center: HK_CENTER,
     zoom: 11,
@@ -162,6 +196,7 @@ function renderBasemaps(){
     inp.type = 'radio'; inp.name = 'basemap'; inp.checked = b.id===selectedId;inp.dataset.baseId=b.id;
     inp.addEventListener('change', function(){
       baseLayers.forEach(function(bl){ bl.setVisible(bl.get('baseId') === b.id); });
+      syncLandsdLabels();
       map.render();
     });
     var sp = document.createElement('span'); sp.textContent = t(b.name);
@@ -360,4 +395,5 @@ onLanguageChange(function(){
   renderBasemaps();renderGroups();renderCatalogueStatus();
 });
 
-export { map, hk80ToMap, direct, fetchWithTimeout, mapToHk80, baseLayers, overlayLayers, renderGroups };
+export { map, hk80ToMap, direct, fetchWithTimeout, mapToHk80, baseLayers, overlayLayers, renderGroups,
+  setLandsdLabelMode, activeLandsdLabelMode, syncLandsdLabels };

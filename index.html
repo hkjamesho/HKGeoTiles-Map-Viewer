@@ -69,6 +69,12 @@
   label.row{display:flex;align-items:center;gap:8px;padding:3px 0;cursor:pointer;line-height:1.35}
   label.row input{accent-color:var(--accent);margin:0;flex:0 0 auto}
   label.row span{min-width:0}
+  .landsd-label-control{margin-top:6px}
+  .label-mode-title{display:block;margin-bottom:6px;font-size:12px;color:var(--secondary)}
+  .label-mode{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+  .label-mode button{min-width:0;height:30px;border:1px solid var(--border);border-radius:5px;background:var(--soft);color:var(--secondary);font:600 11px/1 system-ui,sans-serif;cursor:pointer}
+  .label-mode button[aria-pressed="true"]{border-color:var(--accent);background:var(--canvas);color:var(--accent)}
+  .label-mode button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   .badge{font-size:11px;color:var(--secondary);background:var(--surface);border-radius:99px;padding:1px 8px;margin-left:auto;white-space:nowrap}
   details.group{margin-bottom:6px}
   details.group summary{
@@ -321,6 +327,14 @@
       <section id="base-section" class="mobile-panel-section">
       <h2 data-i18n="base-map">Base map</h2>
       <div class="card" id="basemaps"></div>
+      <div class="card landsd-label-control">
+        <span class="label-mode-title" data-i18n="landsd-labels">LandsD labels</span>
+        <div class="label-mode" role="group" data-i18n-aria="landsd-labels" aria-label="LandsD labels">
+          <button type="button" data-landsd-label-mode="off" aria-pressed="true" data-i18n="label-off">Off</button>
+          <button type="button" data-landsd-label-mode="en" aria-pressed="false" data-i18n="label-english">English</button>
+          <button type="button" data-landsd-label-mode="tc" aria-pressed="false" data-i18n="label-chinese">Chinese</button>
+        </div>
+      </div>
       </section>
 
       <section id="wmts-section" class="mobile-panel-section">
