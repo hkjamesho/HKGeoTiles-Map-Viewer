@@ -15,9 +15,22 @@ themeButtons.forEach(function(button){button.addEventListener('click',function()
 var savedTheme=null;try{savedTheme=localStorage.getItem(THEME_KEY);}catch(err){}
 setTheme(savedTheme||(window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'),false);
 
+function listenMedia(query,handler){
+  if(query.addEventListener)query.addEventListener('change',handler);
+  else if(query.addListener)query.addListener(handler);
+}
+function closeHelpDialog(){
+  if(helpDialog.close)helpDialog.close();
+  else helpDialog.removeAttribute('open');
+  helpButton.setAttribute('aria-expanded','false');
+}
 var helpButton=document.getElementById('tool-map-help'),helpDialog=document.getElementById('map-help-dialog'),helpCloseButton=helpDialog.querySelector('.map-help-close');
-helpButton.addEventListener('click',function(){closeMobilePanel();helpDialog.showModal();helpButton.setAttribute('aria-expanded','true');});
-helpCloseButton.addEventListener('click',function(){helpDialog.close();});
+helpButton.addEventListener('click',function(){
+  closeMobilePanel();
+  if(helpDialog.showModal)helpDialog.showModal();else helpDialog.setAttribute('open','');
+  helpButton.setAttribute('aria-expanded','true');
+});
+helpCloseButton.addEventListener('click',closeHelpDialog);
 helpDialog.addEventListener('close',function(){helpButton.setAttribute('aria-expanded','false');});
 
 // ---------- Desktop/tablet sidebar collapse ----------
@@ -37,11 +50,11 @@ function syncSidebarForViewport(){
   var collapsed=false;try{collapsed=desktopMedia.matches&&localStorage.getItem(SIDEBAR_KEY)==='1';}catch(err){}
   setSidebarCollapsed(collapsed,false);
 }
-desktopMedia.addEventListener('change',syncSidebarForViewport);syncSidebarForViewport();
+listenMedia(desktopMedia,syncSidebarForViewport);syncSidebarForViewport();
 
 var mapLegend=document.getElementById('map-legend'),compactMapMedia=window.matchMedia('(max-width:1100px)');
 function syncLegendForViewport(){mapLegend.open=!compactMapMedia.matches;}
-compactMapMedia.addEventListener('change',syncLegendForViewport);syncLegendForViewport();
+listenMedia(compactMapMedia,syncLegendForViewport);syncLegendForViewport();
 
 var controlsToggle=document.getElementById('tool-search-toggle');
 function setMapControlsVisible(visible){
