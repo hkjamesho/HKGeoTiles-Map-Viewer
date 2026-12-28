@@ -1,7 +1,7 @@
 FROM caddy:2.10-alpine
 
 COPY Caddyfile /etc/caddy/Caddyfile
-COPY index.html README.md /srv/
+COPY index.html README.md manifest.webmanifest /srv/
 COPY js /srv/js
 COPY assets /srv/assets
 
