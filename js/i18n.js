@@ -2,6 +2,7 @@ var uiLang='en',languageRefreshers=[];
 try{uiLang=localStorage.getItem('hkgeotiles-lang')==='zh'?'zh':'en';}catch(err){}
 var I18N={
   en:{
+    'tile-count':'{covered} of {tiles} visible tiles','status-outside-hk':'Outside the Hong Kong WFS coverage area.{note}','status-tiles-complete':'All Hong Kong tiles loaded ({loaded} features).{saved}',
     'hk-border':'HK border',
     'coordinates':'Coordinates','hide-coords':'Hide coordinate panel','show-coords':'Show coordinate panel',
     'boundary-point':'Boundary point {n}','boundary-note':'Reference only. Not a certified survey or physical boundary marker.',
@@ -19,6 +20,7 @@ var I18N={
     'loading-layers':'Loading layers…','no-wfs-layers':'No WFS layers found.','hide-layers':'Hide layers','show-layers':'Show layers','wfs-layers-failed':'Unable to load WFS layers for this dataset.','retry':'Retry','untitled':'Untitled dataset','other-providers':'Other data providers','loading-dept':'Loading the CSDI catalogue by department…','scanning':'Scanning catalogue: {done} of {total} records…','wfs-ready':'{datasets} WFS datasets from {departments} departments and data providers.','dept-failed':'Could not load departments. Switch tabs and try again.','searching':'Searching WFS datasets…','preparing':'Preparing the WFS catalogue…','need-keyword':'Enter at least two letters, or a Chinese keyword.','search-count':'{n} WFS dataset{s}{label}.','search-none':'No WFS datasets{query}{scope}. Try another keyword or browse Departments.','match-query':' match “{query}”','in-dept':' in {name}','search-failed':'Could not search the CSDI catalogue. Please try again.','keyword-prefix':'Keyword: ','page-range':'{from}–{to} of {total}','previous':'Previous','next':'Next','no-attributes':'No attributes available.','cluster-note':'{count} features clustered here. Zoom in to view them individually.','more-features':'More features overlap here; showing the first 10.','unavailable':'Unavailable','searching-osm':'Searching OpenStreetMap…','osm-results':'Results © OpenStreetMap contributors.','no-place':'No Hong Kong place found. Try coordinates, MGRS, HK1980, or HKGCode.','search-unavailable':'Search is unavailable. Coordinate search still works.','coordinate-located':'Coordinate located: {query}','hkg-located':'{code} → HK1980 {hk80} → map WGS84 {wgs} (HK1980 ° {hkll} is a different datum)','share-copied':'Share link copied to clipboard.','share-manual':'Share link is selected in the search box. Copy it manually.'
   },
   zh:{
+    'tile-count':'{covered} / {tiles} 個可見圖磚','status-outside-hk':'目前位置在香港 WFS 覆蓋範圍以外。{note}','status-tiles-complete':'已載入所有香港圖磚（{loaded} 個要素）。{saved}',
     'hk-border':'香港界線',
     'coordinates':'坐標','hide-coords':'隱藏坐標面板','show-coords':'顯示坐標面板',
     'boundary-point':'界線第 {n} 號點','boundary-note':'僅供參考，非經官方核證的測量界線，亦不代表實地界碑。',
