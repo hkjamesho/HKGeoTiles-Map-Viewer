@@ -72,6 +72,7 @@ function updateMapLegend(){
   });
 }
 function localText(node,name){var child=direct(node,name)[0];return child ? child.textContent.trim() : '';}
+function isCsdiWfsUrl(value){try{return new URL(value).hostname==='portal.csdi.gov.hk';}catch(e){return false;}}
 function safeWfs(value){
   try {
     var u=new URL(value);
@@ -91,9 +92,13 @@ function wfsOutputFormat(url){
 }
 function wfsRequestUrl(url){
   try{
-    var u=new URL(url);
-    if(u.hostname==='hkgeotiles.app'&&u.pathname==='/wfs'&&(location.protocol==='https:'||location.hostname.endsWith('.railway.app'))){
+    var u=new URL(url),useProxy=location.protocol==='https:'||location.hostname.endsWith('.railway.app');
+    if(!useProxy)return url;
+    if(u.hostname==='hkgeotiles.app'&&u.pathname==='/wfs'){
       var proxy=new URL('/proxy/hkgeotiles-wfs',location.origin);proxy.search=u.search;return proxy.toString();
+    }
+    if(isCsdiWfsUrl(url)){
+      var csdiProxy=new URL('/proxy/csdi-wfs'+u.pathname,location.origin);csdiProxy.search=u.search;return csdiProxy.toString();
     }
   }catch(e){}
   return url;
@@ -146,8 +151,9 @@ cleanupExpiredWfsCaches();
 function cacheNote(item){return item.cacheProblem?t('cache-not-saved'):'';}
 function formatItemStatus(item){
   if(!item.statusKey)return item.status||'';
-  var flags=item.statusFlags||{},vars={count:progressCount(item),loaded:item.loaded.toLocaleString(),total:Number.isInteger(item.total)?item.total.toLocaleString():'',note:flags.note?cacheNote(item):'',unknown:item.total===null?t('total-unavailable'):'',saved:item.cacheProblem?t('cache-not-saved'):t('saved-7-days')};
-  return t(item.statusKey,vars);
+  var flags=item.statusFlags||{},statusKey=item.statusKey==='status-loading'&&item.total===null?'status-loading-unknown':item.statusKey;
+  var vars={count:progressCount(item),loaded:item.loaded.toLocaleString(),total:Number.isInteger(item.total)?item.total.toLocaleString():'',note:flags.note?cacheNote(item):'',unknown:item.total===null?t('total-unavailable'):'',saved:item.cacheProblem?t('cache-not-saved'):t('saved-7-days')};
+  return t(statusKey,vars);
 }
 function setItemStatus(item,key,flags){item.statusKey=key;item.statusFlags=flags||{};item.status=formatItemStatus(item);}
 // Batch expensive clustering, but never hide a small/slow batch indefinitely.
@@ -158,19 +164,34 @@ function queueFeatures(item,features){
   else if(item.pendingFeatures.length&&!item.flushTimer)item.flushTimer=setTimeout(function(){item.flushTimer=null;flushFeatures(item);},FEATURE_FLUSH_DELAY);
 }
 function flushFeatures(item,gen){if(gen!==undefined&&(item.generation||0)!==gen)return;if(item.flushTimer){clearTimeout(item.flushTimer);item.flushTimer=null;}if(item.pendingFeatures.length){item.source.addFeatures(item.pendingFeatures);item.pendingFeatures=[];}}
-function progressCount(item){return item.loaded.toLocaleString()+(Number.isInteger(item.total)?' of '+item.total.toLocaleString():'')+' features';}
+function progressCount(item){
+  var loaded=item.loaded.toLocaleString();
+  return Number.isInteger(item.total)?t('progress-count',{loaded:loaded,total:item.total.toLocaleString()}):t('progress-loaded',{loaded:loaded});
+}
 async function fetchWfsTotal(item,signal){
   var controller=new AbortController(),timer=setTimeout(function(){controller.abort();},30000),abort=function(){controller.abort();};
   if(signal.aborted){clearTimeout(timer);throw new DOMException('Aborted','AbortError');}signal.addEventListener('abort',abort,{once:true});
+  function readTotal(body){
+    var value=null;
+    if(body.trim().charAt(0)==='{'){var json=JSON.parse(body);value=json.numberMatched;}
+    else{var xml=new DOMParser().parseFromString(body,'application/xml'),root=xml.documentElement;if(xml.querySelector('parsererror'))throw new Error('Invalid count response');value=root.getAttribute('numberMatched')||root.getAttribute('numberOfFeatures');}
+    return /^\d+$/.test(String(value))&&Number.isSafeInteger(Number(value))?Number(value):null;
+  }
   try{
     var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,srsName:'EPSG:4326',bbox:HK_WFS_BBOX,resultType:'hits'};
     Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});var res=await fetch(wfsRequestUrl(u.toString()),{signal:controller.signal});if(!res.ok)throw new Error('Count HTTP '+res.status);
-    var body=await res.text(),value=null;
-    if(body.trim().charAt(0)==='{'){var json=JSON.parse(body);value=json.numberMatched;}
-    else{var xml=new DOMParser().parseFromString(body,'application/xml'),root=xml.documentElement;if(root.localName!=='FeatureCollection')throw new Error('No WFS hit count');value=root.getAttribute('numberMatched')||root.getAttribute('numberOfFeatures');}
-    return /^\d+$/.test(String(value))&&Number.isSafeInteger(Number(value))?Number(value):null;
-  }catch(e){if(signal.aborted)throw new DOMException('Aborted','AbortError');console.warn('WFS count unavailable:',e);return null;}
-  finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
+    var total=readTotal(await res.text());if(total!==null)return total;
+    throw new Error('WFS hit count missing');
+  }catch(firstError){
+    if(signal.aborted)throw new DOMException('Aborted','AbortError');
+    try{
+      var sampleUrl=new URL(item.url),sampleParams={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,srsName:'EPSG:4326',bbox:HK_WFS_BBOX,count:'1',resultType:'results',startIndex:'0'};
+      Object.keys(sampleParams).forEach(function(k){sampleUrl.searchParams.set(k,sampleParams[k]);});
+      var sampleResponse=await fetch(wfsRequestUrl(sampleUrl.toString()),{signal:controller.signal});if(!sampleResponse.ok)throw new Error('Count fallback HTTP '+sampleResponse.status);
+      var sampleTotal=readTotal(await sampleResponse.text());if(sampleTotal!==null)return sampleTotal;
+    }catch(fallbackError){console.warn('WFS count unavailable:',fallbackError);}
+    console.warn('WFS hit count unavailable, continuing by pages:',firstError);return null;
+  }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
 }
 async function writeCache(item,chunk){if(item.cacheProblem)return;try{await cacheSave(item,chunk);}catch(e){item.cacheProblem=true;console.warn('Could not save WFS cache:',e);}}
 function abortableDelay(signal,ms){return new Promise(function(resolve,reject){var t=setTimeout(function(){signal.removeEventListener('abort',onAbort);resolve();},ms);function onAbort(){clearTimeout(t);reject(new DOMException('Aborted','AbortError'));}signal.addEventListener('abort',onAbort,{once:true});});}
@@ -226,6 +247,13 @@ async function refreshWfs(item,key){
     loadWfs(item,key);
   }finally{item.refreshing=false;if(csdiState.selected.get(key)===item)showSelected();}
 }
+function updateWfsRowStatuses(){
+  document.querySelectorAll('.wfs-layer-row').forEach(function(row){
+    var item=csdiState.selected.get(row.dataset.key),status=row.querySelector('.wfs-inline-status');
+    if(!status)return;
+    status.hidden=!item;status.textContent=item?formatItemStatus(item):'';
+  });
+}
 function showSelected(){
   selectedList.textContent=''; selectedBox.hidden=csdiState.selected.size===0;
   csdiState.selected.forEach(function(item,key){
@@ -246,6 +274,7 @@ function showSelected(){
     }
     if((item.complete||item.blocked)&&!item.refreshing){var refreshButton=document.createElement('button');refreshButton.type='button';refreshButton.className='csdi-btn';refreshButton.textContent=t('refresh-data');refreshButton.addEventListener('click',function(){refreshWfs(item,key);});selectedList.append(refreshButton);}
   });
+  updateWfsRowStatuses();
 }
 function removeCsdi(key){
   var item=csdiState.selected.get(key); if(!item) return;
@@ -298,6 +327,7 @@ async function loadWfs(item,key){
       try{
         var meta=await cacheRequest('layers',item.cacheKey);
         if(meta&&(!Number.isFinite(meta.expiresAt)||!Number.isFinite(meta.createdAt)||meta.expiresAt<=Date.now())){await cacheDelete(item.cacheKey);meta=null;}
+        if(meta&&meta.mode==='tiles'&&isCsdiWfsUrl(item.url)){await cacheDelete(item.cacheKey);meta=null;}
         if(meta){
           var metaNext=Number.isSafeInteger(meta.nextIndex)&&meta.nextIndex>=0?meta.nextIndex:-1;
           if(metaNext<0)throw new Error('Saved WFS metadata invalid');
@@ -363,7 +393,7 @@ async function loadWfs(item,key){
       item.total=await fetchWfsTotal(item,controller.signal);item.countChecked=true;
       await writeCache(item,null);
     }
-    if(item.mode===null)item.mode=item.total===null||item.total>LARGE_WFS_THRESHOLD?'tiles':'full';
+    if(item.mode===null){item.mode=isCsdiWfsUrl(item.url)?'full':item.total===null||item.total>LARGE_WFS_THRESHOLD?'tiles':'full';}
     if(item.mode==='tiles'){await loadWfsTiles(item,key,controller,gen,pageSize);return;}
     while(true){
       if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
@@ -390,7 +420,7 @@ async function loadWfs(item,key){
       }
       await new Promise(function(resolve){setTimeout(resolve,0);});
     }
-    setItemStatus(item,'status-loaded-hk',{count:true});
+    setItemStatus(item,item.total===null?'status-loaded-unknown':'status-loaded-hk',{count:true});
   }catch(err){
     if((item.generation||0)===gen){
       if(err.name==='AbortError'){if(item.pauseRequested)setItemStatus(item,err.duringRestore?'status-paused-restore':'status-paused',{count:true,note:true});}
@@ -501,14 +531,17 @@ async function downloadWfsGeoJson(url,name,title,button){
   }finally{button.disabled=false;setTimeout(function(){button.textContent='↓';button.title=t('download-geojson',{title:title||name});button.setAttribute('aria-label',button.title);},1800);}
 }
 function createWfsLayerRow(url,name,title,dataset,department){
-  var key=url+'|'+name,row=document.createElement('div');row.className='wfs-layer-row';
+  var key=url+'|'+name,row=document.createElement('div');row.className='wfs-layer-row';row.dataset.key=key;
   var label=document.createElement('label'),cb=document.createElement('input');label.className='row';cb.type='checkbox';cb.dataset.key=key;cb.checked=csdiState.selected.has(key);
   cb.addEventListener('change',function(){if(cb.checked)addCsdi(url,name,title,dataset,department);else removeCsdi(key);});
   var text=document.createElement('span');text.textContent=title;label.append(cb,text);
   var download=document.createElement('button');download.type='button';download.className='wfs-download';download.textContent='↓';
   download.title=t('download-geojson',{title:title||name});download.setAttribute('aria-label',download.title);
   download.addEventListener('click',function(){downloadWfsGeoJson(url,name,title,download);});
-  row.append(label,download);return row;
+  var status=document.createElement('div');status.className='wfs-inline-status';status.hidden=true;status.setAttribute('role','status');
+  row.append(label,download,status);
+  var selected=csdiState.selected.get(key);if(selected){status.hidden=false;status.textContent=formatItemStatus(selected);}
+  return row;
 }
 function renderHkGeoTilesWfsCatalog(){
   var list=document.getElementById('hkgeotiles-wfs-list'),status=document.getElementById('hkgeotiles-wfs-status');

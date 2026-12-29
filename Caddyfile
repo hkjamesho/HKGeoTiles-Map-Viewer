@@ -8,6 +8,12 @@
 		}
 	}
 
+	handle_path /proxy/csdi-wfs/* {
+		reverse_proxy https://portal.csdi.gov.hk {
+			header_up Host portal.csdi.gov.hk
+		}
+	}
+
 	file_server
 
 	header {
