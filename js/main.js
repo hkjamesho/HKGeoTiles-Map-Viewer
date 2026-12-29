@@ -1,7 +1,7 @@
 import './i18n.js';
 import './map.js';
 import './grids.js';
-import './csdi.js';
+import './csdi.js?v=1.6.2';
 import './local-geojson.js';
 import './popup.js';
 import './coordinates.js';

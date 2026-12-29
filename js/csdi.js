@@ -174,17 +174,43 @@ async function fetchWfsTotal(item,signal){
 }
 async function writeCache(item,chunk){if(item.cacheProblem)return;try{await cacheSave(item,chunk);}catch(e){item.cacheProblem=true;console.warn('Could not save WFS cache:',e);}}
 function abortableDelay(signal,ms){return new Promise(function(resolve,reject){var t=setTimeout(function(){signal.removeEventListener('abort',onAbort);resolve();},ms);function onAbort(){clearTimeout(t);reject(new DOMException('Aborted','AbortError'));}signal.addEventListener('abort',onAbort,{once:true});});}
-// Retry transient WFS failures (the live service occasionally drops CORS headers
-// or returns an error page) before giving up on a page.
+function parseWfsGml(text){
+  var xml=new DOMParser().parseFromString(text,'application/xml');
+  if(xml.querySelector('parsererror'))throw new Error('Invalid WFS XML response');
+  var root=xml.documentElement,exception=Array.from(xml.getElementsByTagNameNS('*','ExceptionText'))[0];
+  if(exception){var error=new Error(exception.textContent.trim()||'WFS exception');error.unsupportedOutputFormat=/outputformat|not supported/i.test(error.message);throw error;}
+  if(root.localName!=='FeatureCollection')throw new Error('Not a WFS feature collection');
+  var member=Array.from(xml.getElementsByTagNameNS('*','member'))[0]||Array.from(xml.getElementsByTagNameNS('*','featureMember'))[0];
+  if(!member||!member.firstElementChild)return {type:'FeatureCollection',features:[]};
+  var featureNode=member.firstElementChild,parser=new ol.format.WFS({version:'2.0.0',featureNS:featureNode.namespaceURI,featureType:featureNode.localName});
+  var features=parser.readFeatures(text,{featureProjection:'EPSG:3857'});
+  return new ol.format.GeoJSON().writeFeaturesObject(features,{featureProjection:'EPSG:3857',dataProjection:'EPSG:4326'});
+}
+function parseWfsPage(text){
+  var trimmed=text.trim(),data;
+  if(trimmed.charAt(0)==='{')data=JSON.parse(text);
+  else if(trimmed.charAt(0)==='<')data=parseWfsGml(text);
+  else throw new Error('Unsupported WFS response');
+  if(data.type!=='FeatureCollection'||!Array.isArray(data.features))throw new Error('Not a GeoJSON feature collection');
+  return data;
+}
+// Retry transient WFS failures and fall back to each provider's default format
+// when it explicitly rejects the requested GeoJSON output format.
 async function fetchWfsPage(url,signal){
-  var lastErr;
+  var lastErr,requestUrl=url;
   for(var attempt=0;attempt<5;attempt++){
     if(signal.aborted)throw new DOMException('Aborted','AbortError');
     try{
-      var response=await fetchWithTimeout(url,{signal:signal},45000);if(!response.ok)throw new Error('HTTP '+response.status);
-      var data=await response.json();if(data.type!=='FeatureCollection'||!Array.isArray(data.features))throw new Error('Not a GeoJSON feature collection');
-      return data;
-    }catch(e){if(e.name==='AbortError')throw e;lastErr=e;if(attempt<4)await abortableDelay(signal,Math.min(16000,1000*Math.pow(2,attempt)));}
+      var response=await fetchWithTimeout(requestUrl,{signal:signal},45000);if(!response.ok)throw new Error('HTTP '+response.status);
+      return parseWfsPage(await response.text());
+    }catch(e){
+      if(e.name==='AbortError')throw e;
+      if(e.unsupportedOutputFormat){
+        var fallback=new URL(requestUrl);
+        if(fallback.searchParams.has('outputFormat')){fallback.searchParams.delete('outputFormat');requestUrl=fallback.toString();continue;}
+      }
+      lastErr=e;if(attempt<4)await abortableDelay(signal,Math.min(16000,1000*Math.pow(2,attempt)));
+    }
   }
   throw lastErr;
 }
