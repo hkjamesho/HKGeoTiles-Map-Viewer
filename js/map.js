@@ -143,13 +143,19 @@ landsdLabelButtons.forEach(function(button){
 });
 
 var overlayLayers = [];
-function overlayOpacity(layer){return Number(document.getElementById('opacity').value)/100*(Number(layer.get('ownOpacity'))||1);}
+function ownOpacityOf(layer){var v=Number(layer.get('ownOpacity'));return Number.isFinite(v)?v:1;}
+function overlayOpacity(layer){return Number(document.getElementById('opacity').value)/100*ownOpacityOf(layer);}
 function applyOverlayOpacity(layer){layer.setOpacity(overlayOpacity(layer));}
+function syncOverlayZIndexes(){overlayLayers.forEach(function(item,position){item.setZIndex(10+position);});}
 function moveOverlay(layer,direction){
-  var index=overlayLayers.indexOf(layer),next=index+direction;
-  if(index<0||next<0||next>=overlayLayers.length)return;
-  overlayLayers.splice(index,1);overlayLayers.splice(next,0,layer);
-  overlayLayers.forEach(function(item,position){item.setZIndex(10+position);});map.render();
+  var index=overlayLayers.indexOf(layer),target=index+direction;
+  if(index<0||target<0||target>=overlayLayers.length)return;
+  // Jump past the nearest visible sibling in the requested direction so ↑/↓ has immediate visual effect.
+  for(var probe=target;probe>=0&&probe<overlayLayers.length;probe+=direction){
+    if(overlayLayers[probe].getVisible()){target=probe;break;}
+  }
+  overlayLayers.splice(index,1);overlayLayers.splice(target,0,layer);
+  syncOverlayZIndexes();map.render();
 }
 function createOverlay(l){
   var id = l[0], title = l[1], minZ = l[2], maxZ = l[3], on = !!l[4];
@@ -232,13 +238,13 @@ function renderGroups(){
     lab.className = 'row';
     var inp = document.createElement('input');
     inp.type = 'checkbox'; inp.checked = on;
-    inp.addEventListener('change', function(){layer.setVisible(inp.checked);updateCount();renderGroups();});
+    inp.addEventListener('change', function(){layer.setVisible(inp.checked);updateCount();});
     var sp = document.createElement('span'); sp.textContent = title;
     var zr = document.createElement('span'); zr.className = 'badge';zr.textContent = 'z' + minZ + '\u2013' + maxZ;
     var layerSelect=document.createElement('button');layerSelect.type='button';layerSelect.className='layer-select';layerSelect.textContent='⋮';layerSelect.title=t('layer-controls');layerSelect.setAttribute('aria-label',t('controls-for',{title:title}));layerSelect.addEventListener('click',function(e){e.preventDefault();wrapper.classList.toggle('active');});
     lab.append(inp,sp,zr,layerSelect);
     var actions=document.createElement('div');actions.className='layer-actions';
-    var own=document.createElement('input');own.type='range';own.min='0';own.max='100';own.value=String(Math.round((Number(layer.get('ownOpacity'))||1)*100));own.setAttribute('aria-label',t('layer-opacity',{title:title}));own.title=t('opacity-title');own.addEventListener('input',function(){layer.set('ownOpacity',Number(own.value)/100);applyOverlayOpacity(layer);});
+    var own=document.createElement('input');own.type='range';own.min='0';own.max='100';own.value=String(Math.round(ownOpacityOf(layer)*100));own.setAttribute('aria-label',t('layer-opacity',{title:title}));own.title=t('opacity-title');own.addEventListener('input',function(){layer.set('ownOpacity',Number(own.value)/100);applyOverlayOpacity(layer);});
     var order=document.createElement('span');order.className='layer-order';
     var down=document.createElement('button');down.type='button';down.className='tool-chip';down.textContent='↓';down.title=t('move-down');down.setAttribute('aria-label',t('move-down-named',{title:title}));down.addEventListener('click',function(){moveOverlay(layer,-1);});
     var up=document.createElement('button');up.type='button';up.className='tool-chip';up.textContent='↑';up.title=t('move-up');up.setAttribute('aria-label',t('move-up-named',{title:title}));up.addEventListener('click',function(){moveOverlay(layer,1);});
@@ -314,7 +320,7 @@ async function fetchWithTimeout(url, options, timeoutMs){
 }
 async function refreshCatalogue(){
   refresh.disabled = true;
-  status.textContent = 'Checking for new layers…';
+  catalogueSummary = {key:'checking-layers'};renderCatalogueStatus();
   try {
     var response = await fetchWithTimeout(WMTS_URL + '?SERVICE=WMTS&REQUEST=GetCapabilities', {cache:'no-store'}, 60000);
     if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -354,9 +360,11 @@ async function refreshCatalogue(){
         if(row[1]!==label||rangeChanged)updated++;
         row[1]=label;row[2]=current.minZ;row[3]=current.maxZ;
         if(layer&&rangeChanged){
-          var wasVisible=layer.getVisible(),oldIndex=overlayLayers.indexOf(layer);
+          var wasVisible=layer.getVisible(),wasOpacity=ownOpacityOf(layer),oldIndex=overlayLayers.indexOf(layer);
           map.removeLayer(layer);if(oldIndex>=0)overlayLayers.splice(oldIndex,1);
-          layer=createOverlay(row);layer.setVisible(wasVisible);map.addLayer(layer);
+          layer=createOverlay(row);layer.set('ownOpacity',wasOpacity);applyOverlayOpacity(layer);layer.setVisible(wasVisible);
+          if(oldIndex>=0){overlayLayers.pop();overlayLayers.splice(oldIndex,0,layer);syncOverlayZIndexes();}
+          map.addLayer(layer);
         }else if(layer)layer.set('title',label);
         return true;
       });

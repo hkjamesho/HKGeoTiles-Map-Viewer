@@ -31,6 +31,7 @@ helpButton.addEventListener('click',function(){
   helpButton.setAttribute('aria-expanded','true');
 });
 helpCloseButton.addEventListener('click',closeHelpDialog);
+helpDialog.addEventListener('click',function(e){if(e.target===helpDialog)closeHelpDialog();});
 helpDialog.addEventListener('close',function(){helpButton.setAttribute('aria-expanded','false');});
 
 // ---------- Desktop/tablet sidebar collapse ----------

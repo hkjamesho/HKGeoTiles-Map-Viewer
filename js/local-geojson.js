@@ -32,7 +32,16 @@ function localRequest(mode,operation){
   });});
 }
 function getLocalFiles(){return localRequest('readonly',function(store){return store.getAll();});}
+function getLocalFile(id){return localRequest('readonly',function(store){return store.get(id);});}
 function putLocalFile(record){return localRequest('readwrite',function(store){return store.put(record);});}
+function updateLocalVisibility(id,visible){
+  return openLocalDb().then(function(db){return new Promise(function(resolve,reject){
+    var tx=db.transaction(LOCAL_STORE,'readwrite'),store=tx.objectStore(LOCAL_STORE),req=store.get(id);
+    req.onsuccess=function(){var rec=req.result;if(rec){rec.visible=visible;store.put(rec);}};
+    tx.oncomplete=function(){resolve();};
+    tx.onerror=tx.onabort=function(){reject(tx.error||req.error||new Error('Local GeoJSON storage failed'));};
+  });});
+}
 function deleteLocalFile(id){return localRequest('readwrite',function(store){return store.delete(id);});}
 function makeLocalId(){return window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);}
 function localColor(value){
@@ -66,14 +75,20 @@ function fitLocalRecord(record){
   if(!extent||ol.extent.isEmpty(extent)||!extent.every(function(value){return Number.isFinite(value);}))return;
   map.getView().fit(extent,{padding:[32,32,32,32],duration:300,maxZoom:18});
 }
-function setLocalStatus(key,vars){localStatus.textContent=t(key,vars);}
-function saveRecordData(record){
-  return {id:record.id,name:record.name,createdAt:record.createdAt,size:record.size,data:record.data,visible:record.visible};
+var localStatusState={key:'local-ready',vars:null};
+function setLocalStatus(key,vars){localStatusState={key:key,vars:vars||null};localStatus.textContent=t(key,vars);}
+function saveRecordData(record,data){
+  return {id:record.id,name:record.name,createdAt:record.createdAt,size:record.size,data:data,visible:record.visible};
 }
-function downloadLocalRecord(record){
-  var blob=new Blob([JSON.stringify(record.data)],{type:'application/geo+json'}),url=URL.createObjectURL(blob),link=document.createElement('a');
+async function downloadLocalRecord(record){
+  var data=null;
+  try{var saved=await getLocalFile(record.id);if(saved&&saved.data)data=saved.data;}catch(err){}
+  if(!data){
+    data=new ol.format.GeoJSON().writeFeaturesObject(record.source.getFeatures(),{featureProjection:'EPSG:3857',dataProjection:'EPSG:4326'});
+  }
+  var blob=new Blob([JSON.stringify(data)],{type:'application/geo+json'}),url=URL.createObjectURL(blob),link=document.createElement('a');
   link.href=url;link.download=/\.(?:geojson|json)$/i.test(record.name)?record.name:record.name+'.geojson';document.body.append(link);link.click();link.remove();
-  setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  setTimeout(function(){URL.revokeObjectURL(url);},60000);
 }
 function removeLocalRecord(record){
   map.removeLayer(record.layer);localRecords.delete(record.id);renderLocalRecords();
@@ -91,10 +106,10 @@ function renderLocalRecords(){
     var box=document.createElement('input');box.type='checkbox';box.checked=record.visible;box.setAttribute('aria-label',t('local-toggle',{name:record.name}));
     box.addEventListener('change',function(){
       record.visible=box.checked;record.layer.setVisible(record.visible);
-      putLocalFile(saveRecordData(record)).catch(function(err){console.warn('Could not update local GeoJSON:',err);setLocalStatus('local-storage-failed');});
+      updateLocalVisibility(record.id,record.visible).catch(function(err){console.warn('Could not update local GeoJSON:',err);setLocalStatus('local-storage-failed');});
     });
     var name=document.createElement('span');name.textContent=record.name;top.append(box,name);
-    var meta=document.createElement('div');meta.className='local-geojson-meta';meta.textContent=t('local-file-meta',{n:record.features.length,size:Math.max(1,Math.round(record.size/1024)).toLocaleString()});
+    var meta=document.createElement('div');meta.className='local-geojson-meta';meta.textContent=t('local-file-meta',{n:record.featureCount,size:Math.max(1,Math.round(record.size/1024)).toLocaleString()});
     var actions=document.createElement('div');actions.className='local-geojson-actions';
     var zoom=document.createElement('button');zoom.type='button';zoom.className='csdi-btn';zoom.textContent=t('zoom-to-layer');zoom.addEventListener('click',function(){fitLocalRecord(record);});
     var download=document.createElement('button');download.type='button';download.className='csdi-btn';download.textContent=t('download');download.addEventListener('click',function(){downloadLocalRecord(record);});
@@ -106,15 +121,15 @@ function addLocalRecord(saved,fit){
   var color=localColor(saved.name),features=readLocalFeatures(saved.data),source=new ol.source.Vector({features:features});
   var layer=new ol.layer.Vector({source:source,style:geoJsonStyle(color),visible:saved.visible!==false,zIndex:1200+localRecords.size});
   layer.set('csdiWfsLabel',saved.name);map.addLayer(layer);
-  var record={id:saved.id,name:saved.name,createdAt:saved.createdAt,size:saved.size,data:saved.data,visible:saved.visible!==false,features:features,source:source,layer:layer};
+  var record={id:saved.id,name:saved.name,createdAt:saved.createdAt,size:saved.size,visible:saved.visible!==false,featureCount:features.length,source:source,layer:layer};
   localRecords.set(record.id,record);if(fit)fitLocalRecord(record);return record;
 }
 async function importLocalFile(file,fit){
   if(file.size>MAX_FILE_SIZE)throw new Error('size');
-  var text=await file.text(),data=JSON.parse(text),features=readLocalFeatures(data);
-  var record={id:makeLocalId(),name:file.name||'local.geojson',createdAt:Date.now(),size:file.size,data:normalizeGeoJson(data),visible:true};
+  var text=await file.text(),data=JSON.parse(text),normalized=normalizeGeoJson(data);
+  var record={id:makeLocalId(),name:file.name||'local.geojson',createdAt:Date.now(),size:file.size,data:normalized,visible:true};
   var saved=addLocalRecord(record,fit);
-  try{await putLocalFile(saveRecordData(saved));setLocalStatus('local-imported',{name:saved.name,n:features.length});}
+  try{await putLocalFile(saveRecordData(saved,normalized));setLocalStatus('local-imported',{name:saved.name,n:saved.featureCount});}
   catch(err){console.warn('Could not save local GeoJSON:',err);setLocalStatus('local-storage-failed');}
   renderLocalRecords();
 }
@@ -145,5 +160,5 @@ async function restoreLocalFiles(){
     if(localRecords.size)setLocalStatus('local-restored',{n:localRecords.size});
   }catch(err){console.warn('Local GeoJSON storage unavailable:',err);setLocalStatus('local-storage-failed');renderLocalRecords();}
 }
-onLanguageChange(function(){renderLocalRecords();if(!localRecords.size)setLocalStatus('local-ready');});
+onLanguageChange(function(){renderLocalRecords();localStatus.textContent=t(localStatusState.key,localStatusState.vars);});
 restoreLocalFiles();

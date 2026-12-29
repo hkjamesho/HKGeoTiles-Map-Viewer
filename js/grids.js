@@ -10,6 +10,7 @@ if(gridDetail==='100'){
   try{localStorage.setItem(GRID_DETAIL_KEY,gridDetail);}catch(err){}
 }
 if(!['auto','10000','1000','site'].includes(gridDetail))gridDetail='auto';
+var gridStyleCache=new Map(),utmZones={};
 var gridSource=new ol.source.Vector(),gridLayer=new ol.layer.Vector({
   source:gridSource,zIndex:2900,declutter:true,visible:gridMode!=='off',style:function(feature){
     var dark=document.documentElement.dataset.theme==='dark',mode=feature.get('gridMode')||gridMode;
@@ -19,12 +20,17 @@ var gridSource=new ol.source.Vector(),gridLayer=new ol.layer.Vector({
       mgrs:{color:'#5daeff',text:dark?'#DCEAFF':'#124E91'},
       hkgcode:{color:'#16e0f3',text:'#16e0f3'}
     },style=styles[mode]||styles.wgs84;
-    if(feature.get('kind')!=='label'){
-      var guide=feature.get('kind')==='guide',dash=guide?[6,4]:undefined;
-      return [
+    var kind=feature.get('kind');
+    if(kind!=='label'){
+      var cacheKey=(dark?'1':'0')+'|'+mode+'|'+(kind==='guide'?'g':'l');
+      var cached=gridStyleCache.get(cacheKey);
+      if(cached)return cached;
+      var guide=kind==='guide',dash=guide?[6,4]:undefined;
+      cached=[
         new ol.style.Style({stroke:new ol.style.Stroke({color:'rgba(0,0,0,.55)',width:guide?2.2:3,lineDash:dash})}),
         new ol.style.Style({stroke:new ol.style.Stroke({color:style.color,width:guide?1:1.5,lineDash:dash})})
       ];
+      gridStyleCache.set(cacheKey,cached);return cached;
     }
     return new ol.style.Style({text:new ol.style.Text({
       text:feature.get('label')||'',font:'700 11px system-ui,sans-serif',
@@ -147,7 +153,7 @@ function gridStride(spacing,pixels){
 function drawUtmZone(zone,west,south,east,north,spacing){
   if(west>=east)return;
   var digits=spacing===10000?1:spacing===1000?2:3;
-  var utm=proj4('WGS84','+proj=utm +zone='+zone+' +datum=WGS84 +units=m +no_defs');
+  var utm=utmZones[zone]||(utmZones[zone]=proj4('WGS84','+proj=utm +zone='+zone+' +datum=WGS84 +units=m +no_defs'));
   var bounds=ol.extent.boundingExtent([[west,south],[west,north],[east,south],[east,north]].map(function(point){return utm.forward(point);}));
   var boundary=ol.proj.fromLonLat([114,0])[0];
   var lineStep=spacing;
@@ -191,7 +197,8 @@ function addGridLabel(coordinate,label){if(label)gridSource.addFeature(new ol.Fe
 function redrawGrid(){
   gridSource.clear();gridLayer.setVisible(gridMode!=='off');
   if(gridMode==='off')return;
-  var extent=map.getView().calculateExtent(map.getSize()),lonlatExtent=ol.proj.transformExtent(extent,'EPSG:3857','EPSG:4326'),west=lonlatExtent[0],south=lonlatExtent[1],east=lonlatExtent[2],north=lonlatExtent[3],spacing=gridSpacing();
+  var size=map.getSize();if(!size||size[0]<=0||size[1]<=0)return;
+  var extent=map.getView().calculateExtent(size),lonlatExtent=ol.proj.transformExtent(extent,'EPSG:3857','EPSG:4326'),west=lonlatExtent[0],south=lonlatExtent[1],east=lonlatExtent[2],north=lonlatExtent[3],spacing=gridSpacing();
 
   if(gridMode==='mgrs'){
     drawUtmZone(49,west,south,Math.min(east,114),north,spacing);

@@ -3,13 +3,18 @@ import { map, hk80ToMap, fetchWithTimeout, baseLayers, overlayLayers, renderGrou
   setLandsdLabelMode, activeLandsdLabelMode, syncLandsdLabels } from './map.js';
 import { coordinateDirection } from './coordinates.js';
 
-var measureState={key:'measure-prompt'},mapStatusState=null,locateFailed=false;
+var measureState={key:'measure-prompt'},mapStatusState=null,locateFailed=false,placeSearchSeq=0;
 
 // ---------- Search, measure, locate, bookmarks and share ----------
 var mapViewport=map.getViewport();
 ['map-search','location-status','map-tools','measure-panel','bookmark-panel','search-results'].forEach(function(id){mapViewport.append(document.getElementById(id));});
 var toolSearch=document.getElementById('map-search'),searchInput=document.getElementById('map-search-input'),searchResults=document.getElementById('search-results'),searchMessage=document.getElementById('search-message'),searchResultList=document.getElementById('search-result-list');
-function setMapStatus(message,key,vars){document.getElementById('measure-panel').hidden=true;document.getElementById('bookmark-panel').hidden=true;searchResults.hidden=false;searchResultList.textContent='';mapStatusState=key?{key:key,vars:vars||null}:null;searchMessage.textContent=message;}
+function closeOtherPanels(exceptId){
+  if(exceptId!=='measure-panel'){document.getElementById('measure-panel').hidden=true;stopMeasure();}
+  if(exceptId!=='bookmark-panel'){document.getElementById('bookmark-panel').hidden=true;document.getElementById('tool-bookmarks').setAttribute('aria-pressed','false');}
+  if(exceptId!=='search-results')searchResults.hidden=true;
+}
+function setMapStatus(message,key,vars){closeOtherPanels('search-results');searchResults.hidden=false;searchResultList.textContent='';mapStatusState=key?{key:key,vars:vars||null}:null;searchMessage.textContent=message;}
 function flyTo(coordinate,zoom,label){
   map.getView().animate({center:coordinate,zoom:Math.max(map.getView().getMinZoom(),zoom||Math.max(map.getView().getZoom(),15)),duration:500});
   if(label)setMapStatus(label);
@@ -23,7 +28,7 @@ function coordinateCandidate(value){
     var first=Number(numbers[0]),second=Number(numbers[1]);
     var isHk=first>=700000&&second>=700000;
     var latlon=(!isHk&&Math.abs(first)<=90&&Math.abs(second)<=180)?[second,first]:(!isHk&&Math.abs(first)<=180&&Math.abs(second)<=90)?[first,second]:null;
-    if(isHk)return hk80ToMap([first,second]);
+    if(isHk){var northFirst=/\bN\s*[+-]?\d+(?:\.\d+)?.*\bE\s*[+-]?\d+(?:\.\d+)?/i.test(input);return hk80ToMap(northFirst?[second,first]:[first,second]);}
     if(latlon)return ol.proj.fromLonLat(latlon);
   }
   return null;
@@ -35,6 +40,7 @@ function addSearchResult(label,coordinate,detail){
 }
 toolSearch.addEventListener('submit',async function(event){
   event.preventDefault();var query=searchInput.value.trim();if(!query)return;
+  var seq=++placeSearchSeq;
   if(HKCoords.isHkgCode(query)){
     var hk80=HKCoords.decodeHkgCode(query),code=HKCoords.normalizeHkgCode(query),wgs=HKCoords.hk80ToWgs84(hk80),hkll=HKCoords.hk80ToGeographic(hk80);
     var hk80Text='E '+Number(hk80[0].toFixed(1))+' · N '+Number(hk80[1].toFixed(1));
@@ -44,17 +50,19 @@ toolSearch.addEventListener('submit',async function(event){
   }
   var coordinate=coordinateCandidate(query);
   if(coordinate){flyTo(coordinate,16,t('coordinate-located',{query:query}));return;}
+  closeOtherPanels('search-results');
   searchResults.hidden=false;searchMessage.textContent=t('searching-osm');searchResultList.textContent='';mapStatusState={key:'searching-osm'};
   try{
     var url=new URL('https://nominatim.openstreetmap.org/search');
     url.searchParams.set('format','jsonv2');url.searchParams.set('q',query);url.searchParams.set('viewbox','113.75,22.6,114.55,22.1');url.searchParams.set('bounded','1');url.searchParams.set('limit','5');url.searchParams.set('addressdetails','1');
     var response=await fetchWithTimeout(url.toString(),{headers:{Accept:'application/json'}},20000);if(!response.ok)throw new Error('HTTP '+response.status);
-    var places=await response.json();mapStatusState={key:places.length?'osm-results':'no-place'};searchMessage.textContent=t(mapStatusState.key);
+    var places=await response.json();if(seq!==placeSearchSeq)return;
+    mapStatusState={key:places.length?'osm-results':'no-place'};searchMessage.textContent=t(mapStatusState.key);
     places.forEach(function(place){addSearchResult(place.display_name,ol.proj.fromLonLat([Number(place.lon),Number(place.lat)]),place.type);});
-  }catch(err){mapStatusState={key:'search-unavailable'};searchMessage.textContent=t('search-unavailable');console.warn('Place search:',err);}
+  }catch(err){if(seq!==placeSearchSeq)return;mapStatusState={key:'search-unavailable'};searchMessage.textContent=t('search-unavailable');console.warn('Place search:',err);}
 });
 
-var geolocation=new ol.Geolocation({projection:map.getView().getProjection(),tracking:false,trackingOptions:{enableHighAccuracy:true,maximumAge:10000,timeout:10000}}),positionFeature=new ol.Feature(),accuracyFeature=new ol.Feature();
+var geolocation=new ol.Geolocation({projection:map.getView().getProjection(),tracking:false,trackingOptions:{enableHighAccuracy:true,maximumAge:10000,timeout:10000}}),accuracyFeature=new ol.Feature();
 accuracyFeature.setStyle(new ol.style.Style({fill:new ol.style.Fill({color:'rgba(39,131,222,.12)'}),stroke:new ol.style.Stroke({color:'rgba(39,131,222,.65)',width:1.5})}));
 var locationMarker=document.createElement('div');locationMarker.className='location-marker';
 var locationOverlay=new ol.Overlay({element:locationMarker,positioning:'center-center',stopEvent:false});
@@ -98,20 +106,38 @@ document.getElementById('tool-locate').addEventListener('click',function(){
 });
 
 var measureSource=new ol.source.Vector(),measureLayer=new ol.layer.Vector({source:measureSource,style:new ol.style.Style({stroke:new ol.style.Stroke({color:'#BD171C',width:3}),fill:new ol.style.Fill({color:'rgba(189,23,28,.14)'}),image:new ol.style.Circle({radius:5,fill:new ol.style.Fill({color:'#fff'}),stroke:new ol.style.Stroke({color:'#BD171C',width:2})})}),zIndex:3001});
-map.addLayer(measureLayer);measureLayer.set('toolLayer',true);var measureInteraction=null,measurePanel=document.getElementById('measure-panel');
+map.addLayer(measureLayer);measureLayer.set('toolLayer',true);var measureInteraction=null,measurePanel=document.getElementById('measure-panel'),measureChangeKey=null;
 function formatDistance(metres){return metres>=1000?(metres/1000).toFixed(2)+' km':Math.round(metres)+' m';}
-function stopMeasure(){if(measureInteraction){map.removeInteraction(measureInteraction);measureInteraction=null;}document.getElementById('tool-measure').setAttribute('aria-pressed','false');}
+function updateMeasureReadout(type,geometry){
+  var projection=map.getView().getProjection();
+  var raw=type==='LineString'?ol.sphere.getLength(geometry,{projection:projection}):ol.sphere.getArea(geometry,{projection:projection});
+  var value=type==='LineString'?formatDistance(raw):(raw>=1000000?(raw/1000000).toFixed(3)+' km²':Math.round(raw).toLocaleString()+' m²');
+  measureState={key:type==='LineString'?'distance-result':'area-result',vars:{value:value}};
+  document.getElementById('measure-result').textContent=t(measureState.key,measureState.vars);
+}
+function stopMeasure(){
+  if(measureChangeKey){ol.Observable.unByKey(measureChangeKey);measureChangeKey=null;}
+  if(measureInteraction){map.removeInteraction(measureInteraction);measureInteraction=null;}
+  map.set('measuring',false);
+  document.getElementById('tool-measure').setAttribute('aria-pressed','false');
+}
 function startMeasure(type){
-  stopMeasure();measureSource.clear();measureInteraction=new ol.interaction.Draw({source:measureSource,type:type,style:measureLayer.getStyle()});map.addInteraction(measureInteraction);document.getElementById('tool-measure').setAttribute('aria-pressed','true');
+  stopMeasure();measureSource.clear();measureInteraction=new ol.interaction.Draw({source:measureSource,type:type,style:measureLayer.getStyle()});map.addInteraction(measureInteraction);
+  map.set('measuring',true);document.getElementById('tool-measure').setAttribute('aria-pressed','true');
+  measureInteraction.on('drawstart',function(event){
+    var geometry=event.feature.getGeometry();
+    measureChangeKey=geometry.on('change',function(){updateMeasureReadout(type,geometry);});
+  });
   measureInteraction.on('drawend',function(event){
-    var geometry=event.feature.getGeometry(),projection=map.getView().getProjection();
-    var raw=type==='LineString'?ol.sphere.getLength(geometry,{projection:projection}):ol.sphere.getArea(geometry,{projection:projection});
-    var value=type==='LineString'?formatDistance(raw):(raw>=1000000?(raw/1000000).toFixed(3)+' km²':Math.round(raw).toLocaleString()+' m²');
-    measureState={key:type==='LineString'?'distance-result':'area-result',vars:{value:value}};
-    document.getElementById('measure-result').textContent=t(measureState.key,measureState.vars);stopMeasure();
+    updateMeasureReadout(type,event.feature.getGeometry());stopMeasure();
   });
 }
-document.getElementById('tool-measure').addEventListener('click',function(){measurePanel.hidden=!measurePanel.hidden;if(measurePanel.hidden)stopMeasure();else{document.getElementById('bookmark-panel').hidden=true;searchResults.hidden=true;}});
+document.getElementById('tool-measure').addEventListener('click',function(){
+  var opening=measurePanel.hidden;
+  if(opening)closeOtherPanels('measure-panel');
+  measurePanel.hidden=!opening;
+  if(!opening)stopMeasure();
+});
 document.querySelectorAll('[data-measure]').forEach(function(button){button.addEventListener('click',function(){startMeasure(button.dataset.measure);measureState={key:'measure-draw'};document.getElementById('measure-result').textContent=t('measure-draw');});});
 document.getElementById('measure-clear').addEventListener('click',function(){measureSource.clear();stopMeasure();measureState={key:'measure-prompt'};document.getElementById('measure-result').textContent=t('measure-prompt');});
 
@@ -146,8 +172,16 @@ var bookmarkPanel=document.getElementById('bookmark-panel'),bookmarkList=documen
 function readBookmarks(){try{return JSON.parse(localStorage.getItem(BOOKMARK_KEY)||'[]').filter(function(item){return item&&item.state;});}catch(err){return [];}}
 function writeBookmarks(items){try{localStorage.setItem(BOOKMARK_KEY,JSON.stringify(items));return true;}catch(err){bookmarkMessage.textContent=t('storage-unavailable');return false;}}
 function renderBookmarks(){var bookmarks=readBookmarks();bookmarkList.textContent='';if(!bookmarks.length)bookmarkMessage.textContent=t('no-bookmarks');else bookmarkMessage.textContent='';bookmarks.forEach(function(bookmark,index){var row=document.createElement('div');row.className='bookmark-row';var load=document.createElement('button');load.type='button';load.textContent=bookmark.name;load.addEventListener('click',function(){applyMapState(bookmark.state);bookmarkPanel.hidden=true;});var remove=document.createElement('button');remove.type='button';remove.className='bookmark-delete';remove.textContent='×';remove.title=t('delete-bookmark');remove.setAttribute('aria-label',t('delete-named',{name:bookmark.name}));remove.addEventListener('click',function(){var items=readBookmarks();items.splice(index,1);if(writeBookmarks(items))renderBookmarks();});row.append(load,remove);bookmarkList.append(row);});}
-document.getElementById('tool-bookmarks').addEventListener('click',function(){bookmarkPanel.hidden=!bookmarkPanel.hidden;document.getElementById('tool-bookmarks').setAttribute('aria-pressed',String(!bookmarkPanel.hidden));measurePanel.hidden=true;searchResults.hidden=true;renderBookmarks();});
-document.getElementById('bookmark-save').addEventListener('click',function(){var items=readBookmarks(),state=mapState(),input=document.getElementById('bookmark-name'),name=(input.value.trim()||t('map-view',{n:items.length+1})).slice(0,80);items.unshift({name:name,state:state,created:Date.now()});if(writeBookmarks(items)){input.value='';renderBookmarks();}});
+document.getElementById('tool-bookmarks').addEventListener('click',function(){
+  var opening=bookmarkPanel.hidden;
+  if(opening)closeOtherPanels('bookmark-panel');
+  bookmarkPanel.hidden=!opening;
+  document.getElementById('tool-bookmarks').setAttribute('aria-pressed',String(opening));
+  if(opening)renderBookmarks();
+});
+function saveCurrentBookmark(){var items=readBookmarks(),state=mapState(),input=document.getElementById('bookmark-name'),name=(input.value.trim()||t('map-view',{n:items.length+1})).slice(0,80);items.unshift({name:name,state:state,created:Date.now()});if(writeBookmarks(items)){input.value='';renderBookmarks();}}
+document.getElementById('bookmark-save').addEventListener('click',saveCurrentBookmark);
+document.getElementById('bookmark-name').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();saveCurrentBookmark();}});
 document.querySelectorAll('[data-close-panel]').forEach(function(button){button.addEventListener('click',function(){var panel=document.getElementById(button.dataset.closePanel);panel.hidden=true;if(button.dataset.closePanel==='bookmark-panel')document.getElementById('tool-bookmarks').setAttribute('aria-pressed','false');if(button.dataset.closePanel==='measure-panel')stopMeasure();});});
 renderBookmarks();
 

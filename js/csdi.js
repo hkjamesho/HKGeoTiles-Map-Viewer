@@ -119,16 +119,26 @@ async function resolveCsdiArcGisQuery(url,typeName,signal){
       var metadata=await response.json(),layers=Array.isArray(metadata.layers)?metadata.layers:[];
       var layer=layers.find(function(entry){return String(entry.name||'').toLowerCase()===layerName;});
       if(!layer||!Number.isInteger(layer.id))return null;
-      service.search='';service.pathname+='/'+layer.id+'/query';return service.toString();
+      var layerUrl=new URL(service.toString());layerUrl.search='';layerUrl.pathname+='/'+layer.id;
+      var infoUrl=new URL(layerUrl.toString());infoUrl.search='f=pjson';
+      var infoResponse=await fetch(wfsRequestUrl(infoUrl.toString()),{signal:signal});if(!infoResponse.ok)throw new Error('ArcGIS layer HTTP '+infoResponse.status);
+      var info=await infoResponse.json(),oidField=info.objectIdField||info.objectIdFieldName||'';
+      if(!oidField&&Array.isArray(info.fields)){var oid=info.fields.find(function(field){return field&&field.type==='esriFieldTypeOID'&&field.name;});if(oid)oidField=oid.name;}
+      return {url:layerUrl.toString()+'/query',oidField:oidField||'OBJECTID'};
     }catch(err){if(err.name==='AbortError')throw err;console.warn('CSDI ArcGIS query unavailable; using WFS fallback:',err);return null;}
   })();
   csdiArcGisQueryCache.set(key,pending);
   return pending;
 }
-function arcGisPageUrl(queryUrl,startIndex,count){
+function applyArcGisTarget(item,resolved){
+  if(!resolved)return;
+  item.arcgisQueryUrl=typeof resolved==='string'?resolved:resolved.url;
+  if(!item.oidField&&resolved.oidField)item.oidField=resolved.oidField;
+}
+function arcGisPageUrl(queryUrl,startIndex,count,oidField){
   var url=new URL(queryUrl);
   url.searchParams.set('where','1=1');url.searchParams.set('outFields','*');url.searchParams.set('f','geojson');
-  url.searchParams.set('outSR','4326');url.searchParams.set('resultOffset',String(startIndex));url.searchParams.set('resultRecordCount',String(count));
+  url.searchParams.set('outSR','4326');url.searchParams.set('orderByFields',(oidField||'OBJECTID')+' ASC');url.searchParams.set('resultOffset',String(startIndex));url.searchParams.set('resultRecordCount',String(count));
   return url.toString();
 }
 function wfsPageUrl(item,startIndex,count){
@@ -136,50 +146,92 @@ function wfsPageUrl(item,startIndex,count){
   Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});return u.toString();
 }
 async function fetchDataPage(item,startIndex,count,signal){
-  if(item.arcgisQueryUrl){
-    try{return await fetchWfsPage(wfsRequestUrl(arcGisPageUrl(item.arcgisQueryUrl,startIndex,count)),signal);}
-    catch(err){if(err.name==='AbortError')throw err;console.warn('CSDI ArcGIS page unavailable; using WFS fallback:',err);item.arcgisQueryUrl=null;}
+  if(item.arcgisQueryUrl&&item.transport!=='wfs'){
+    try{
+      var data=await fetchWfsPage(wfsRequestUrl(arcGisPageUrl(item.arcgisQueryUrl,startIndex,count,item.oidField)),signal);
+      item.transport='arcgis';return data;
+    }catch(err){
+      if(err.name==='AbortError')throw err;
+      if(startIndex>0||item.loaded>0)throw new Error('ArcGIS paging failed at offset '+startIndex+'; refusing to mix with WFS pagination');
+      console.warn('CSDI ArcGIS page unavailable; using WFS fallback:',err);item.arcgisQueryUrl=null;item.transport='wfs';item.total=null;item.countChecked=false;
+    }
   }
-  return fetchWfsPage(wfsRequestUrl(wfsPageUrl(item,startIndex,count)),signal);
+  item.transport='wfs';return fetchWfsPage(wfsRequestUrl(wfsPageUrl(item,startIndex,count)),signal);
 }
-// Cache each WFS batch and its checkpoint together in IndexedDB.
+// Cache each WFS batch (gzipped), its compact EPSG:3857 spatial index, and checkpoint in IndexedDB.
 // A cache expires 7 days after its first download, not after each access.
 var WFS_CACHE_TTL=7*24*60*60*1000,cacheDbPromise=null;
 function openWfsCache(){
   if(cacheDbPromise)return cacheDbPromise;
   cacheDbPromise=new Promise(function(resolve,reject){
     if(!window.indexedDB){reject(new Error('IndexedDB unavailable'));return;}
-    var request=indexedDB.open('hkgeotiles-csdi-wfs-v1',1);
-    request.onupgradeneeded=function(){var db=request.result;db.createObjectStore('layers',{keyPath:'key'});var chunks=db.createObjectStore('chunks',{keyPath:['key','start']});chunks.createIndex('layerKey','key',{unique:false});};
+    var request=indexedDB.open('hkgeotiles-csdi-wfs-v1',2);
+    request.onupgradeneeded=function(){
+      var db=request.result;
+      if(!db.objectStoreNames.contains('layers'))db.createObjectStore('layers',{keyPath:'key'});
+      if(!db.objectStoreNames.contains('chunks')){var chunks=db.createObjectStore('chunks',{keyPath:['key','start']});chunks.createIndex('layerKey','key',{unique:false});}
+      if(!db.objectStoreNames.contains('indexes')){var indexes=db.createObjectStore('indexes',{keyPath:['key','start']});indexes.createIndex('layerKey','key',{unique:false});}
+    };
     request.onsuccess=function(){var db=request.result;db.onversionchange=function(){db.close();cacheDbPromise=null;};resolve(db);};
     request.onerror=function(){reject(request.error||new Error('IndexedDB unavailable'));};
     request.onblocked=function(){reject(new Error('IndexedDB upgrade blocked'));};
   });return cacheDbPromise;
 }
+async function encodeChunkPayload(features){
+  var json=JSON.stringify(features);
+  if(typeof CompressionStream==='function'&&typeof Blob==='function'&&typeof Response==='function'){
+    try{
+      var buf=await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+      return {encoding:'gzip',data:new Uint8Array(buf),count:features.length};
+    }catch(e){}
+  }
+  return {encoding:'json',data:json,count:features.length};
+}
+async function decodeChunkFeatures(record){
+  if(!record)return null;
+  if(Array.isArray(record.features))return record.features;
+  if(record.encoding==='json'&&typeof record.data==='string')return JSON.parse(record.data);
+  if(record.encoding==='gzip'&&record.data&&typeof DecompressionStream==='function'){
+    var text=await new Response(new Blob([record.data]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    return JSON.parse(text);
+  }
+  return null;
+}
 function cacheRequest(store,key){return openWfsCache().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction(store,'readonly'),req=tx.objectStore(store).get(key);req.onsuccess=function(){resolve(req.result||null);};req.onerror=function(){reject(req.error);};});});}
+function cacheReadAllIndexes(key){return openWfsCache().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction('indexes','readonly'),req=tx.objectStore('indexes').index('layerKey').getAll(IDBKeyRange.only(key));req.onsuccess=function(){resolve(req.result||[]);};req.onerror=function(){reject(req.error);};});});}
+function cacheReadChunks(key,starts){return openWfsCache().then(function(db){return new Promise(function(resolve,reject){
+  var tx=db.transaction('chunks','readonly'),store=tx.objectStore('chunks'),out=new Map();
+  starts.forEach(function(start){var req=store.get([key,start]);req.onsuccess=function(){if(req.result)out.set(start,req.result);};});
+  tx.oncomplete=function(){resolve(out);};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Cache read failed'));};
+});});}
+function deleteByLayerKey(store,key){var cur=store.index('layerKey').openKeyCursor(IDBKeyRange.only(key));cur.onsuccess=function(){var c=cur.result;if(c){store.delete(c.primaryKey);c.continue();}};}
 function cacheDelete(key){return openWfsCache().then(function(db){return new Promise(function(resolve,reject){
-  var tx=db.transaction(['layers','chunks'],'readwrite'),chunks=tx.objectStore('chunks'),index=chunks.index('layerKey');tx.objectStore('layers').delete(key);
-  var cur=index.openKeyCursor(IDBKeyRange.only(key));cur.onsuccess=function(){var c=cur.result;if(c){chunks.delete(c.primaryKey);c.continue();}};
+  var tx=db.transaction(['layers','chunks','indexes'],'readwrite');tx.objectStore('layers').delete(key);
+  deleteByLayerKey(tx.objectStore('chunks'),key);deleteByLayerKey(tx.objectStore('indexes'),key);
   tx.oncomplete=function(){resolve();};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Cache delete failed'));};
 });});}
-function cacheSave(item,chunk){return openWfsCache().then(function(db){return new Promise(function(resolve,reject){
-  var tx=db.transaction(['layers','chunks'],'readwrite');
-  if(chunk)tx.objectStore('chunks').put({key:item.cacheKey,start:chunk.start,features:chunk.features,nextIndex:chunk.nextIndex});
-  tx.objectStore('layers').put({key:item.cacheKey,createdAt:item.cacheCreated,expiresAt:item.cacheCreated+WFS_CACHE_TTL,mode:item.mode||'full',nextIndex:item.nextIndex,loaded:item.loaded,total:item.total,countChecked:item.countChecked,complete:item.complete,seenPages:Array.from(item.seenPages),tiles:item.tiles?Array.from(item.tiles):[],tileBatches:item.tileBatches?Array.from(item.tileBatches):[]});
+function cacheSave(item,encodedChunk,indexRec){return openWfsCache().then(function(db){return new Promise(function(resolve,reject){
+  var tx=db.transaction(['layers','chunks','indexes'],'readwrite');
+  if(encodedChunk)tx.objectStore('chunks').put({key:item.cacheKey,start:encodedChunk.start,encoding:encodedChunk.encoding,data:encodedChunk.data,count:encodedChunk.count,nextIndex:encodedChunk.nextIndex});
+  if(indexRec)tx.objectStore('indexes').put({key:item.cacheKey,start:indexRec.start,count:indexRec.count,rawCount:indexRec.rawCount,bbox:indexRec.bbox,kind:indexRec.kind,indexOf:indexRec.indexOf});
+  tx.objectStore('layers').put({key:item.cacheKey,createdAt:item.cacheCreated,expiresAt:item.cacheCreated+WFS_CACHE_TTL,mode:item.mode||'full',transport:item.transport||null,oidField:item.oidField||null,nextIndex:item.nextIndex,loaded:item.loaded,total:item.total,countChecked:item.countChecked,complete:item.complete,seenPages:Array.from(item.seenPages),tiles:item.tiles?Array.from(item.tiles):[],tileBatches:item.tileBatches?Array.from(item.tileBatches):[]});
   tx.oncomplete=function(){resolve();};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Cache write failed'));};
+});});}
+function cacheSaveIndexes(key,records){return openWfsCache().then(function(db){return new Promise(function(resolve,reject){
+  var tx=db.transaction('indexes','readwrite'),store=tx.objectStore('indexes');
+  for(var i=0;i<records.length;i++){var r=records[i];store.put({key:key,start:r.start,count:r.count,rawCount:r.rawCount,bbox:r.bbox,kind:r.kind,indexOf:r.indexOf});}
+  tx.oncomplete=function(){resolve();};tx.onerror=tx.onabort=function(){reject(tx.error||new Error('Index save failed'));};
 });});}
 async function cleanupExpiredWfsCaches(){
   // Re-read each record inside one readwrite transaction so a cache that was
   // refreshed after the scan is never deleted by stale metadata.
   try{var db=await openWfsCache();await new Promise(function(resolve,reject){
-    var tx=db.transaction(['layers','chunks'],'readwrite'),layers=tx.objectStore('layers'),chunks=tx.objectStore('chunks'),index=chunks.index('layerKey'),now=Date.now();
+    var tx=db.transaction(['layers','chunks','indexes'],'readwrite'),layers=tx.objectStore('layers'),chunks=tx.objectStore('chunks'),indexes=tx.objectStore('indexes'),now=Date.now();
     layers.openCursor().onsuccess=function(ev){
       var c=ev.target.result;if(!c)return;
       var m=c.value;
       if(!m||!Number.isFinite(m.expiresAt)||m.expiresAt<=now){
-        layers.delete(m.key);
-        var cur=index.openKeyCursor(IDBKeyRange.only(m.key));
-        cur.onsuccess=function(e2){var cc=e2.target.result;if(cc){chunks.delete(cc.primaryKey);cc.continue();}};
+        layers.delete(m.key);deleteByLayerKey(chunks,m.key);deleteByLayerKey(indexes,m.key);
       }
       c.continue();
     };
@@ -191,8 +243,10 @@ function cacheNote(item){return item.cacheProblem?t('cache-not-saved'):'';}
 function formatItemStatus(item){
   if(!item.statusKey)return item.status||'';
   var flags=item.statusFlags||{},statusKey=item.statusKey==='status-loading'&&item.total===null?'status-loading-unknown':item.statusKey;
-  var vars={count:progressCount(item),loaded:item.loaded.toLocaleString(),total:Number.isInteger(item.total)?item.total.toLocaleString():'',note:flags.note?cacheNote(item):'',unknown:item.total===null?t('total-unavailable'):'',saved:item.cacheProblem?t('cache-not-saved'):t('saved-7-days')};
-  return t(statusKey,vars);
+  var vars={count:progressCount(item),loaded:item.loaded.toLocaleString(),total:Number.isInteger(item.total)?item.total.toLocaleString():'',note:flags.note?cacheNote(item):'',unknown:item.total===null?t('total-unavailable'):'',saved:item.cacheProblem?t('cache-not-saved'):t('saved-7-days'),usage:flags.usage||item.storageNote||'',shown:(item.shown||0).toLocaleString()};
+  var text=t(statusKey,vars);
+  if(item.renderMode==='viewport'&&item.loaded)text+=' '+t((item.layer&&item.layer.getVisible())||(item.areaLayer&&item.areaLayer.getVisible())?'status-view-features':'status-view-density',vars);
+  return text;
 }
 function setItemStatus(item,key,flags){item.statusKey=key;item.statusFlags=flags||{};item.status=formatItemStatus(item);}
 // Batch expensive clustering, but never hide a small/slow batch indefinitely.
@@ -237,7 +291,17 @@ async function fetchWfsTotal(item,signal){
     console.warn('WFS hit count unavailable, continuing by pages:',firstError);return null;
   }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
 }
-async function writeCache(item,chunk){if(item.cacheProblem)return;try{await cacheSave(item,chunk);}catch(e){item.cacheProblem=true;console.warn('Could not save WFS cache:',e);}}
+function formatBytes(n){if(!Number.isFinite(n)||n<0)return '';if(n<1024*1024)return Math.max(1,Math.round(n/1024))+' KB';return (n/1024/1024).toFixed(n>=10*1024*1024?0:1)+' MB';}
+async function noteStorage(item){try{if(!navigator.storage||!navigator.storage.estimate)return;var est=await navigator.storage.estimate();if(est&&est.quota)item.storageNote=formatBytes(est.usage||0)+' / '+formatBytes(est.quota);}catch(e){}}
+async function writeCache(item,chunk,indexRec){
+  if(item.cacheSkipped)return true;
+  try{
+    var encoded=null;
+    if(chunk){var payload=await encodeChunkPayload(chunk.features);encoded={start:chunk.start,encoding:payload.encoding,data:payload.data,count:payload.count,nextIndex:chunk.nextIndex};}
+    await cacheSave(item,encoded,indexRec||null);return true;
+  }catch(e){item.cacheProblem=true;item.cacheChoicePending=true;await noteStorage(item);console.warn('Could not save WFS cache:',e);return false;}
+}
+function cacheChoiceStatus(item){setItemStatus(item,'status-cache-choice',{count:true,usage:item.storageNote||t('storage-unavailable')});}
 function abortableDelay(signal,ms){return new Promise(function(resolve,reject){var t=setTimeout(function(){signal.removeEventListener('abort',onAbort);resolve();},ms);function onAbort(){clearTimeout(t);reject(new DOMException('Aborted','AbortError'));}signal.addEventListener('abort',onAbort,{once:true});});}
 function parseWfsGml(text){
   var xml=new DOMParser().parseFromString(text,'application/xml');
@@ -279,6 +343,17 @@ async function fetchWfsPage(url,signal){
   }
   throw lastErr;
 }
+function resetItemMemory(item){
+  item.renderToken=(item.renderToken||0)+1;
+  if(item.renderTimer){clearTimeout(item.renderTimer);item.renderTimer=null;}
+  if(item.overviewTimer){clearTimeout(item.overviewTimer);item.overviewTimer=null;}
+  item.source.clear();if(item.overviewLayer)item.overviewLayer.setVisible(false);
+  item.layer.setVisible(true);if(item.areaLayer)item.areaLayer.setVisible(true);
+  item.loaded=0;item.nextIndex=0;item.total=null;item.countChecked=false;item.seenPages=new Set();
+  item.mode=null;item.transport=null;item.tiles=new Set();item.tileBatches=new Set();item.tileProgress=new Map();
+  item.seenFeatures=new Set();item.pendingFeatures=[];item.indexed=0;item.chunkOf=null;item.indexOf=null;
+  item.kind=null;item.bbox=null;item.chunkCache=null;item.hasAreas=false;item.lastOverviewAt=0;item.renderMode=null;item.shown=0;
+}
 async function refreshWfs(item,key){
   if(item.refreshing)return;
   item.refreshing=true;item.generation=(item.generation||0)+1;
@@ -287,7 +362,7 @@ async function refreshWfs(item,key){
   try{
     try{await cacheDelete(item.cacheKey);}catch(e){item.cacheProblem=true;}
     if(csdiState.selected.get(key)!==item)return;
-    item.source.clear();item.loaded=0;item.nextIndex=0;item.total=null;item.countChecked=false;item.complete=false;item.blocked=false;item.cacheChecked=true;item.cacheCreated=Date.now();item.seenPages=new Set();item.mode=null;item.tiles=new Set();item.tileBatches=new Set();item.tileProgress=new Map();item.seenFeatures=new Set();item.pendingFeatures=[];
+    resetItemMemory(item);item.complete=false;item.blocked=false;item.cacheChecked=true;item.cacheCreated=Date.now();item.cacheChoicePending=false;item.cacheSkipped=false;item.oidField=null;
     loadWfs(item,key);
   }finally{item.refreshing=false;if(csdiState.selected.get(key)===item)showSelected();}
 }
@@ -310,7 +385,13 @@ function showSelected(){
     var symbol=document.createElement('span');symbol.className='department-symbol';symbol.style.color=item.departmentStyle.color;symbol.textContent=item.departmentStyle.symbol;symbol.setAttribute('aria-hidden','true');
     var provider=document.createElement('div');provider.className='department-label';provider.textContent=item.department;
     row.append(box,symbol,title);selectedList.append(row,provider,stat);
-    if(!item.complete && !item.blocked){
+    if(item.cacheChoicePending){
+      var skipSave=document.createElement('button');skipSave.type='button';skipSave.className='csdi-btn';skipSave.textContent=t('continue-without-saving');
+      skipSave.addEventListener('click',function(){item.cacheSkipped=true;item.cacheChoicePending=false;item.blocked=false;loadWfs(item,key);});
+      var retrySave=document.createElement('button');retrySave.type='button';retrySave.className='csdi-btn';retrySave.textContent=t('retry-save');
+      retrySave.addEventListener('click',function(){item.cacheProblem=false;item.cacheChoicePending=false;item.cacheSkipped=false;item.blocked=false;loadWfs(item,key);});
+      selectedList.append(skipSave,retrySave);
+    }else if(!item.complete && !item.blocked){
       var action=document.createElement('button');action.type='button';action.className='csdi-btn';
       action.textContent=item.controller?t('pause-loading'):t('resume-loading');
       action.addEventListener('click',function(){if(item.controller){item.pauseRequested=true;item.controller.abort();}else loadWfs(item,key);});
@@ -322,7 +403,9 @@ function showSelected(){
 }
 function removeCsdi(key){
   var item=csdiState.selected.get(key); if(!item) return;
-  if(item.controller)item.controller.abort();map.removeLayer(item.layer);if(item.areaLayer)map.removeLayer(item.areaLayer);csdiState.selected.delete(key);
+  if(item.controller)item.controller.abort();
+  resetItemMemory(item);
+  map.removeLayer(item.layer);if(item.areaLayer)map.removeLayer(item.areaLayer);if(item.overviewLayer)map.removeLayer(item.overviewLayer);csdiState.selected.delete(key);
   document.querySelectorAll('.csdi-types input[type=checkbox]').forEach(function(box){if(box.dataset.key===key)box.checked=false;});
   showSelected();updateMapLegend();
 }
@@ -334,6 +417,210 @@ function clusterStyleFor(departmentStyle,size){
   var radius=size<10?13:size<100?16:size<1000?19:22;
   var style=new ol.style.Style({image:new ol.style.Circle({radius:radius,fill:new ol.style.Fill({color:departmentStyle.color}),stroke:new ol.style.Stroke({color:'#ffffff',width:2.4})}),text:new ol.style.Text({text:size>999?Math.floor(size/100)/10+'k':String(size),fill:new ol.style.Fill({color:'#ffffff'}),font:'600 12px system-ui, sans-serif'})});
   clusterStyleCache.set(key,style);return style;
+}
+var POINT_RENDER_CAP=5000,AREA_RENDER_CAP=1500,MERC_HALF=20037508.342789244,MERC_RAD=6378137;
+function lonTo3857(lon){return lon*MERC_HALF/180;}
+function latTo3857(lat){var c=Math.max(-85.05112878,Math.min(85.05112878,lat));return Math.log(Math.tan((90+c)*Math.PI/360))*MERC_RAD;}
+function eachCoordinate(geometry,fn){
+  if(!geometry)return;
+  if(geometry.type==='GeometryCollection'){(geometry.geometries||[]).forEach(function(part){eachCoordinate(part,fn);});return;}
+  (function walk(c){
+    if(!Array.isArray(c))return;
+    if(typeof c[0]==='number'){if(Number.isFinite(c[0])&&Number.isFinite(c[1]))fn(c[0],c[1]);return;}
+    for(var i=0;i<c.length;i++)walk(c[i]);
+  })(geometry.coordinates);
+}
+function geometryKind(type){if(type==='Point'||type==='MultiPoint')return 0;if(type==='LineString'||type==='MultiLineString')return 1;return 2;}
+function buildChunkIndex(start,raw){
+  var count=raw.length,bbox=new Float32Array(count*4),kind=new Uint8Array(count),indexOf=new Uint16Array(count),out=0;
+  for(var i=0;i<count;i++){
+    var g=raw[i]&&raw[i].geometry;if(!g)continue;
+    var minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity,pts=0;
+    eachCoordinate(g,function(lon,lat){
+      var x=lonTo3857(lon),y=latTo3857(lat);
+      if(x<minX)minX=x;if(y<minY)minY=y;if(x>maxX)maxX=x;if(y>maxY)maxY=y;pts++;
+    });
+    if(!pts)continue;
+    var b4=out*4;bbox[b4]=minX;bbox[b4+1]=minY;bbox[b4+2]=maxX;bbox[b4+3]=maxY;
+    kind[out]=geometryKind(g.type);indexOf[out]=i;out++;
+  }
+  return {start:start,count:out,rawCount:count,bbox:out===count?bbox:bbox.slice(0,out*4),kind:out===count?kind:kind.slice(0,out),indexOf:out===count?indexOf:indexOf.slice(0,out)};
+}
+function ensureSpatialIndex(item,needed){
+  if(item.bbox&&item.bbox.length>=needed*4)return;
+  var cap=Math.max(needed,item.bbox?item.bbox.length/4:0,2048);cap=Math.ceil(cap*1.5);
+  var bbox=new Float32Array(cap*4),starts=new Uint32Array(cap),indexes=new Uint16Array(cap),kind=new Uint8Array(cap);
+  if(item.indexed){
+    bbox.set(item.bbox.subarray(0,item.indexed*4));
+    starts.set(item.chunkOf.subarray(0,item.indexed));
+    indexes.set(item.indexOf.subarray(0,item.indexed));
+    kind.set(item.kind.subarray(0,item.indexed));
+  }
+  item.bbox=bbox;item.chunkOf=starts;item.indexOf=indexes;item.kind=kind;
+}
+function rememberChunk(item,start,raw){
+  if(!item.chunkCache)item.chunkCache=new Map();
+  item.chunkCache.delete(start);item.chunkCache.set(start,raw);
+  while(item.chunkCache.size>24)item.chunkCache.delete(item.chunkCache.keys().next().value);
+}
+function appendChunkIndex(item,rec){
+  if(!rec||!rec.count)return;
+  ensureSpatialIndex(item,item.indexed+rec.count);
+  var base=item.indexed,n=rec.count;
+  var bbox=rec.bbox instanceof Float32Array?rec.bbox:new Float32Array(rec.bbox);
+  var kind=rec.kind instanceof Uint8Array?rec.kind:new Uint8Array(rec.kind);
+  var indexOf=rec.indexOf instanceof Uint16Array?rec.indexOf:new Uint16Array(rec.indexOf);
+  item.bbox.set(bbox.subarray(0,n*4),base*4);
+  item.kind.set(kind.subarray(0,n),base);
+  item.indexOf.set(indexOf.subarray(0,n),base);
+  item.chunkOf.fill(rec.start,base,base+n);
+  if(!item.hasAreas){for(var i=0;i<n;i++)if(kind[i]){item.hasAreas=true;break;}}
+  item.indexed=base+n;
+}
+function rememberFeatures(item,start,raw){
+  if(!raw||!raw.length||item.mode==='tiles')return null;
+  rememberChunk(item,start,raw);
+  var rec=buildChunkIndex(start,raw);
+  appendChunkIndex(item,rec);
+  return rec;
+}
+function viewExtent3857(){var size=map.getSize();if(!size)return null;return map.getView().calculateExtent(size);}
+function bboxHits(bbox,n,extent){var i4=n*4;return bbox[i4+2]+2>=extent[0]&&bbox[i4]-2<=extent[2]&&bbox[i4+3]+2>=extent[1]&&bbox[i4+1]-2<=extent[3];}
+function showFeatureLayers(item){if(item.overviewLayer)item.overviewLayer.setVisible(false);item.layer.setVisible(true);if(item.areaLayer)item.areaLayer.setVisible(true);}
+function scheduleOverviewRefresh(item){
+  if(!item.overviewSource)return;
+  var now=Date.now();
+  if(!item.lastOverviewAt||now-item.lastOverviewAt>=250){item.lastOverviewAt=now;item.overviewSource.refresh();return;}
+  if(!item.overviewTimer)item.overviewTimer=setTimeout(function(){item.overviewTimer=null;item.lastOverviewAt=Date.now();if(item.overviewLayer&&item.overviewLayer.getVisible())item.overviewSource.refresh();},250);
+}
+function drawOverviewCanvas(item,canvas,extent,pixelRatio){
+  if(!item.indexed||!item.bbox)return;
+  var ctx=canvas.getContext('2d');if(!ctx)return;
+  var w=canvas.width,h=canvas.height,minX=extent[0],minY=extent[1],maxX=extent[2],maxY=extent[3];
+  if(maxX<=minX||maxY<=minY)return;
+  var sx=w/(maxX-minX),sy=h/(maxY-minY),bbox=item.bbox,kind=item.kind,total=item.indexed;
+  var minDot=Math.max(2,2.4*pixelRatio),halfDot=minDot*0.5,minBox=Math.max(1.5,1.6*pixelRatio);
+  var color=item.departmentStyle.color,areaFill=item.departmentStyle.fill.replace(/[\d.]+\)$/,'0.46)');
+  ctx.lineWidth=Math.max(1,pixelRatio*0.85);ctx.strokeStyle=color;
+  var lastKind=-1;
+  for(var n=0;n<total;n++){
+    var i4=n*4,x0=bbox[i4],y0=bbox[i4+1],x1=bbox[i4+2],y1=bbox[i4+3];
+    if(x1<minX||x0>maxX||y1<minY||y0>maxY)continue;
+    var k=kind[n],px0=(x0-minX)*sx,py0=(maxY-y1)*sy;
+    if(k===0){
+      if(lastKind!==0){ctx.fillStyle=color;lastKind=0;}
+      ctx.fillRect(px0-halfDot,py0-halfDot,minDot,minDot);
+    }else{
+      if(lastKind!==1){ctx.fillStyle=areaFill;lastKind=1;}
+      var rw=Math.max(minBox,(x1-x0)*sx),rh=Math.max(minBox,(y1-y0)*sy);
+      ctx.fillRect(px0,py0,rw,rh);
+      if(rw>=3.5||rh>=3.5)ctx.strokeRect(px0,py0,rw,rh);
+    }
+  }
+}
+function applyOverview(item,hitCount){
+  if(item.renderTimer){clearTimeout(item.renderTimer);item.renderTimer=null;}
+  item.source.clear();
+  item.layer.setVisible(false);if(item.areaLayer)item.areaLayer.setVisible(false);
+  if(item.overviewLayer){item.overviewLayer.setVisible(true);scheduleOverviewRefresh(item);}
+  item.shown=hitCount;
+}
+function pointFeatureAt(item,n){
+  var i4=n*4,x=(item.bbox[i4]+item.bbox[i4+2])*0.5,y=(item.bbox[i4+1]+item.bbox[i4+3])*0.5;
+  var ll=ol.proj.toLonLat([x,y]),point=new ol.Feature(new ol.geom.Point([x,y]));
+  point.set('csdiPageStart',item.chunkOf[n]);point.set('csdiFeatureIndex',item.indexOf[n]);point.set('longitude',ll[0]);point.set('latitude',ll[1]);return point;
+}
+function applyIndexedPoints(item,hits){
+  showFeatureLayers(item);item.source.clear();
+  var pts=[];for(var i=0;i<hits.length&&pts.length<POINT_RENDER_CAP;i++)pts.push(pointFeatureAt(item,hits[i]));
+  if(pts.length)item.source.addFeatures(pts);item.shown=pts.length;
+}
+function renderViewport(item){
+  if(!item.bbox)return;
+  var token=item.renderToken=(item.renderToken||0)+1,extent=viewExtent3857();if(!extent)return;
+  var hits=[],areas=0,bbox=item.bbox,kind=item.kind,total=item.indexed;
+  for(var n=0;n<total;n++){if(!bboxHits(bbox,n,extent))continue;hits.push(n);if(kind[n])areas++;}
+  if((areas>0&&areas>AREA_RENDER_CAP)||(areas===0&&hits.length>POINT_RENDER_CAP)){applyOverview(item,hits.length);return;}
+  if(!areas){applyIndexedPoints(item,hits);return;}
+  if(item.overviewLayer){item.overviewLayer.setVisible(true);scheduleOverviewRefresh(item);}
+  clearTimeout(item.renderTimer);
+  item.renderTimer=setTimeout(function(){drawViewportGeometries(item,token,hits);},140);
+}
+async function loadChunksForPages(item,pages){
+  var missing=[],resolved=new Map();
+  for(var i=0;i<pages.length;i++){
+    var p=pages[i],cached=item.chunkCache&&item.chunkCache.get(p);
+    if(cached)resolved.set(p,cached);else missing.push(p);
+  }
+  if(!missing.length)return resolved;
+  try{
+    var records=await cacheReadChunks(item.cacheKey,missing);
+    var entries=Array.from(records.entries());
+    await Promise.all(entries.map(async function(entry){
+      var features=await decodeChunkFeatures(entry[1]);
+      if(features){rememberChunk(item,entry[0],features);resolved.set(entry[0],features);}
+    }));
+  }catch(e){console.warn('Viewport chunk read failed:',e);}
+  return resolved;
+}
+async function drawViewportGeometries(item,token,hits){
+  var areaHits=[],pointHits=[];
+  for(var i=0;i<hits.length;i++){(item.kind[hits[i]]?areaHits:pointHits).push(hits[i]);}
+  if(areaHits.length>AREA_RENDER_CAP)areaHits=areaHits.slice(0,AREA_RENDER_CAP);
+  var byChunk=new Map();
+  for(var a=0;a<areaHits.length;a++){var start=item.chunkOf[areaHits[a]];if(!byChunk.has(start))byChunk.set(start,[]);byChunk.get(start).push(areaHits[a]);}
+  var starts=Array.from(byChunk.keys()).sort(function(a,b){return byChunk.get(b).length-byChunk.get(a).length;});
+  var raws=[],metas=[];
+  for(var offset=0;offset<starts.length&&raws.length<AREA_RENDER_CAP;offset+=16){
+    if(item.renderToken!==token)return;
+    var batchPages=starts.slice(offset,offset+16),chunkMap=await loadChunksForPages(item,batchPages);
+    if(item.renderToken!==token)return;
+    for(var s=0;s<batchPages.length&&raws.length<AREA_RENDER_CAP;s++){
+      var page=batchPages[s],raw=chunkMap.get(page);if(!raw)continue;
+      var members=byChunk.get(page);
+      for(var m=0;m<members.length&&raws.length<AREA_RENDER_CAP;m++){var index=item.indexOf[members[m]],feature=raw[index];if(!feature)continue;raws.push(feature);metas.push({start:page,index:index});}
+    }
+    await new Promise(function(resolve){setTimeout(resolve,0);});
+  }
+  if(item.renderToken!==token)return;
+  var features=raws.length?new ol.format.GeoJSON().readFeatures({type:'FeatureCollection',features:raws},{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'}):[];
+  for(var f=0;f<features.length;f++){features[f].set('csdiPageStart',metas[f].start);features[f].set('csdiFeatureIndex',metas[f].index);}
+  var room=POINT_RENDER_CAP-features.length,pts=[];
+  for(var p=0;p<pointHits.length&&pts.length<room;p++)pts.push(pointFeatureAt(item,pointHits[p]));
+  showFeatureLayers(item);item.source.clear();
+  if(features.length||pts.length)item.source.addFeatures(features.concat(pts));
+  item.shown=features.length+pts.length;if(csdiState.selected.size)showSelected();
+}
+function publishFeatures(item,features,raw,start,preIndexed){
+  if(!preIndexed)rememberFeatures(item,start,raw);
+  var large=item.mode!=='tiles'&&((Number.isInteger(item.total)&&item.total>LARGE_WFS_THRESHOLD)||item.loaded>LARGE_WFS_THRESHOLD);
+  if(large){if(item.renderMode!=='viewport'){item.renderMode='viewport';item.source.clear();}renderViewport(item);return;}
+  if(features)queueFeatures(item,features);
+}
+async function resolveCachedEntry(item,pageStart,featureIndex,fallback){
+  try{
+    var raw=item.chunkCache&&item.chunkCache.get(pageStart);
+    if(!raw){var rec=await cacheRequest('chunks',[item.cacheKey,pageStart]);raw=await decodeChunkFeatures(rec);if(raw)rememberChunk(item,pageStart,raw);}
+    var entry=Array.isArray(raw)?raw[featureIndex]:null;
+    if(entry)return Object.assign({},entry.properties||{},entry.id!=null?{id:entry.id}:{});
+  }catch(e){console.warn('Saved feature lookup failed:',e);}
+  return fallback||{};
+}
+async function resolveCachedFeature(item,feature){
+  return resolveCachedEntry(item,feature.get('csdiPageStart'),feature.get('csdiFeatureIndex'),{longitude:feature.get('longitude'),latitude:feature.get('latitude')});
+}
+function inspectOverviewAt(item,coordinate,resolution){
+  if(!item.indexed||!item.bbox||!item.overviewLayer||!item.overviewLayer.getVisible())return null;
+  var pad=Math.max(4,(resolution||1)*6),minX=coordinate[0]-pad,minY=coordinate[1]-pad,maxX=coordinate[0]+pad,maxY=coordinate[1]+pad;
+  var bbox=item.bbox,total=item.indexed,matches=[],count=0;
+  for(var n=0;n<total;n++){
+    var i4=n*4;
+    if(bbox[i4+2]<minX||bbox[i4]>maxX||bbox[i4+3]<minY||bbox[i4+1]>maxY)continue;
+    count++;if(matches.length<5)matches.push({start:item.chunkOf[n],index:item.indexOf[n]});
+  }
+  if(!count)return null;
+  if(count>5)return {count:count};
+  return {count:count,load:function(){return Promise.all(matches.map(function(m){return resolveCachedEntry(item,m.start,m.index,{});}));}};
 }
 function addCsdi(url,name,title,dataset,department){
   var key=url+'|'+name;if(csdiState.selected.has(key))return;
@@ -355,9 +642,24 @@ function addCsdi(url,name,title,dataset,department){
     return departmentStyle.style;
   },zIndex:1000+csdiState.selected.size});
   var areaLayer=new ol.layer.Vector({source:areaSrc,style:departmentStyle.style,zIndex:999+csdiState.selected.size});
-  layer.set('csdiWfsLabel',department+' — '+dataset+' — '+title);areaLayer.set('csdiWfsLabel',department+' — '+dataset+' — '+title);
+  var labelText=department+' — '+dataset+' — '+title;
+  layer.set('csdiWfsLabel',labelText);areaLayer.set('csdiWfsLabel',labelText);
+  var item=null;
+  var overviewSource=new ol.source.ImageCanvas({ratio:1,canvasFunction:function(extent,resolution,pixelRatio,size){
+    var canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(size[0]));canvas.height=Math.max(1,Math.round(size[1]));
+    if(item)drawOverviewCanvas(item,canvas,extent,pixelRatio);
+    return canvas;
+  }});
+  var overviewLayer=new ol.layer.Image({source:overviewSource,visible:false,zIndex:998+csdiState.selected.size});
+  overviewLayer.set('csdiWfsLabel',labelText);
+  map.addLayer(overviewLayer);
   map.addLayer(areaLayer);
-  map.addLayer(layer);var item={url:url,name:name,label:dataset+' — '+title,department:department,legendLabel:legendLabel,departmentStyle:departmentStyle,layer:layer,areaLayer:areaLayer,source:src,status:t('status-loading-hk'),statusKey:'status-loading-hk',controller:null,loaded:0,nextIndex:0,total:null,countChecked:false,complete:false,blocked:false,seenPages:new Set(),cacheKey:key+'|EPSG:4326|'+HK_WFS_BBOX,cacheCreated:Date.now(),cacheChecked:false,cacheProblem:false,refreshing:false,restoring:false,generation:0,mode:null,tiles:new Set(),tileBatches:new Set(),tileProgress:new Map(),seenFeatures:new Set(),pendingFeatures:[]};csdiState.selected.set(key,item);
+  map.addLayer(layer);
+  item={url:url,name:name,label:dataset+' — '+title,department:department,legendLabel:legendLabel,departmentStyle:departmentStyle,layer:layer,areaLayer:areaLayer,overviewLayer:overviewLayer,overviewSource:overviewSource,source:src,status:t('status-loading-hk'),statusKey:'status-loading-hk',controller:null,loaded:0,nextIndex:0,total:null,countChecked:false,complete:false,blocked:false,seenPages:new Set(),cacheKey:key+'|EPSG:4326|'+HK_WFS_BBOX+(isCsdiWfsUrl(url)?'|oid-order':''),cacheCreated:Date.now(),cacheChecked:false,cacheProblem:false,cacheSkipped:false,cacheChoicePending:false,storageNote:'',refreshing:false,restoring:false,generation:0,mode:null,transport:null,oidField:null,tiles:new Set(),tileBatches:new Set(),tileProgress:new Map(),seenFeatures:new Set(),pendingFeatures:[],indexed:0,chunkOf:null,indexOf:null,kind:null,bbox:null,chunkCache:null,hasAreas:false,renderToken:0,renderTimer:null,overviewTimer:null,lastOverviewAt:0,renderMode:null,shown:0};
+  var resolveFeature=function(feature){return resolveCachedFeature(item,feature);};layer.set('csdiResolveFeature',resolveFeature);areaLayer.set('csdiResolveFeature',resolveFeature);
+  overviewLayer.set('csdiOverviewQuery',function(coord,res){return inspectOverviewAt(item,coord,res);});
+  csdiState.selected.set(key,item);
   document.querySelectorAll('.csdi-types input[type=checkbox]').forEach(function(box){if(box.dataset.key===key)box.checked=true;});
   showSelected();updateMapLegend();loadWfs(item,key);
 }
@@ -376,7 +678,9 @@ async function loadWfs(item,key){
           var metaNext=Number.isSafeInteger(meta.nextIndex)&&meta.nextIndex>=0?meta.nextIndex:-1;
           if(metaNext<0)throw new Error('Saved WFS metadata invalid');
           item.cacheCreated=meta.createdAt;item.total=Number.isSafeInteger(meta.total)&&meta.total>=0?meta.total:null;item.countChecked=!!meta.countChecked;
-          item.mode=meta.mode==='tiles'?'tiles':'full';
+          item.mode=meta.mode==='tiles'?'tiles':'full';item.transport=meta.transport==='arcgis'||meta.transport==='wfs'?meta.transport:null;
+          item.oidField=typeof meta.oidField==='string'&&meta.oidField?meta.oidField:null;
+          if(item.mode!=='tiles'&&Number.isInteger(item.total)&&item.total>LARGE_WFS_THRESHOLD)item.renderMode='viewport';
           item.seenPages=new Set(Array.isArray(meta.seenPages)?meta.seenPages:[]);
           if(item.mode==='tiles'){
             var tileList=Array.isArray(meta.tiles)?meta.tiles:[],batchList=Array.isArray(meta.tileBatches)?meta.tileBatches:[];
@@ -384,12 +688,12 @@ async function loadWfs(item,key){
               if(controller.signal.aborted){var abortBatch=new DOMException('Aborted','AbortError');abortBatch.duringRestore=true;throw abortBatch;}
               var separator=batchKey.lastIndexOf('@'),tileKey=batchKey.slice(0,separator),batchStart=Number(batchKey.slice(separator+1));
               if(separator<0||typeof tileKey!=='string'||!Number.isSafeInteger(batchStart)||batchStart<0)throw new Error('Saved WFS metadata invalid');
-              var batch=await cacheRequest('chunks',[item.cacheKey,batchKey]);
-              if(!batch||batch.start!==batchKey||!Array.isArray(batch.features))throw new Error('Saved WFS batch missing');
-              for(var tf=0;tf<batch.features.length;tf++)item.seenFeatures.add(featureIdOf(batch.features[tf]));
-              var restoredBatch=new ol.format.GeoJSON().readFeatures({type:'FeatureCollection',features:batch.features},{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
-              queueFeatures(item,restoredBatch);item.tileBatches.add(batchKey);item.loaded+=batch.features.length;
-              var restoredNext=Number.isSafeInteger(batch.nextIndex)&&batch.nextIndex>=batchStart?batch.nextIndex:batchStart+batch.features.length;
+              var batch=await cacheRequest('chunks',[item.cacheKey,batchKey]),batchFeatures=await decodeChunkFeatures(batch);
+              if(!batch||batch.start!==batchKey||!Array.isArray(batchFeatures))throw new Error('Saved WFS batch missing');
+              for(var tf=0;tf<batchFeatures.length;tf++)item.seenFeatures.add(featureIdOf(batchFeatures[tf]));
+              var restoredBatch=new ol.format.GeoJSON().readFeatures({type:'FeatureCollection',features:batchFeatures},{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
+              queueFeatures(item,restoredBatch);item.tileBatches.add(batchKey);item.loaded+=batchFeatures.length;
+              var restoredNext=Number.isSafeInteger(batch.nextIndex)&&batch.nextIndex>=batchStart?batch.nextIndex:batchStart+batchFeatures.length;
               item.tileProgress.set(tileKey,Math.max(item.tileProgress.get(tileKey)||0,restoredNext));
               setItemStatus(item,'status-restoring',{count:true});showSelected();await new Promise(function(resolve){setTimeout(resolve,0);});
             };
@@ -398,68 +702,102 @@ async function loadWfs(item,key){
               if(typeof tileList[ti]!=='string')throw new Error('Saved WFS metadata invalid');
               item.tiles.add(tileList[ti]);
               if(batchList.length)continue;
-              var legacyKey=tileList[ti],legacyChunk=await cacheRequest('chunks',[item.cacheKey,legacyKey]);
-              if(!legacyChunk||legacyChunk.start!==legacyKey||!Array.isArray(legacyChunk.features))throw new Error('Saved WFS batch missing');
-              for(var lf=0;lf<legacyChunk.features.length;lf++)item.seenFeatures.add(featureIdOf(legacyChunk.features[lf]));
-              var legacyFeatures=new ol.format.GeoJSON().readFeatures({type:'FeatureCollection',features:legacyChunk.features},{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
-              queueFeatures(item,legacyFeatures);item.loaded+=legacyChunk.features.length;
+              var legacyKey=tileList[ti],legacyChunk=await cacheRequest('chunks',[item.cacheKey,legacyKey]),legacyRaw=await decodeChunkFeatures(legacyChunk);
+              if(!legacyChunk||legacyChunk.start!==legacyKey||!Array.isArray(legacyRaw))throw new Error('Saved WFS batch missing');
+              for(var lf=0;lf<legacyRaw.length;lf++)item.seenFeatures.add(featureIdOf(legacyRaw[lf]));
+              var legacyFeatures=new ol.format.GeoJSON().readFeatures({type:'FeatureCollection',features:legacyRaw},{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
+              queueFeatures(item,legacyFeatures);item.loaded+=legacyRaw.length;
               setItemStatus(item,'status-restoring',{count:true});showSelected();await new Promise(function(resolve){setTimeout(resolve,0);});
             }
           }else{
-            var cursor=0;
-            while(cursor<metaNext){
-              if(controller.signal.aborted){var abortErr=new DOMException('Aborted','AbortError');abortErr.duringRestore=true;throw abortErr;}
-              var cached=await cacheRequest('chunks',[item.cacheKey,cursor]);
-              if(!cached||cached.start!==cursor||!Array.isArray(cached.features)||!cached.features.length||cursor+cached.features.length>metaNext)throw new Error('Saved WFS batch missing');
-              var restored=new ol.format.GeoJSON().readFeatures({type:'FeatureCollection',features:cached.features},{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
-              queueFeatures(item,restored);cursor+=cached.features.length;item.loaded=cursor;item.nextIndex=cursor;
-              setItemStatus(item,'status-restoring',{count:true});showSelected();await new Promise(function(resolve){setTimeout(resolve,0);});
+            var fastRestored=false;
+            if(item.renderMode==='viewport'&&metaNext>0){
+              var indexList=await cacheReadAllIndexes(item.cacheKey);
+              if(indexList&&indexList.length){
+                indexList.sort(function(a,b){return a.start-b.start;});
+                var idxCursor=0,valid=true;
+                for(var ii=0;ii<indexList.length;ii++){
+                  var rec=indexList[ii],step=Number.isSafeInteger(rec.rawCount)&&rec.rawCount>0?rec.rawCount:rec.count;
+                  if(rec.start!==idxCursor||step<=0||idxCursor+step>metaNext){valid=false;break;}
+                  idxCursor+=step;
+                }
+                if(valid&&idxCursor===metaNext){
+                  var totalIndexed=0;for(var ti2=0;ti2<indexList.length;ti2++)totalIndexed+=indexList[ti2].count||0;
+                  ensureSpatialIndex(item,totalIndexed);
+                  for(var ri=0;ri<indexList.length;ri++)appendChunkIndex(item,indexList[ri]);
+                  item.loaded=metaNext;item.nextIndex=metaNext;fastRestored=true;
+                }
+              }
+            }
+            if(!fastRestored){
+              var cursor=0,builtIndexes=[];
+              while(cursor<metaNext){
+                if(controller.signal.aborted){var abortErr=new DOMException('Aborted','AbortError');abortErr.duringRestore=true;throw abortErr;}
+                var cached=await cacheRequest('chunks',[item.cacheKey,cursor]),cachedRaw=await decodeChunkFeatures(cached);
+                if(!cached||cached.start!==cursor||!Array.isArray(cachedRaw)||!cachedRaw.length||cursor+cachedRaw.length>metaNext)throw new Error('Saved WFS batch missing');
+                var pageStart=cursor,builtRec=rememberFeatures(item,pageStart,cachedRaw);
+                if(builtRec)builtIndexes.push(builtRec);
+                cursor+=cachedRaw.length;item.loaded=cursor;item.nextIndex=cursor;
+                if(item.renderMode!=='viewport'){var restored=new ol.format.GeoJSON().readFeatures({type:'FeatureCollection',features:cachedRaw},{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});queueFeatures(item,restored);}
+                setItemStatus(item,'status-restoring',{count:true});showSelected();await new Promise(function(resolve){setTimeout(resolve,0);});
+              }
+              if(builtIndexes.length){try{await cacheSaveIndexes(item.cacheKey,builtIndexes);}catch(idxErr){}}
             }
           }
-          if(meta.complete){item.complete=true;item.restoring=false;item.cacheChecked=true;setItemStatus(item,'status-restored',{count:true});return;}
+          if(item.renderMode==='viewport')renderViewport(item);if(meta.complete){item.complete=true;item.restoring=false;item.cacheChecked=true;setItemStatus(item,'status-restored',{count:true});return;}
         }
       }catch(e){
         if(e.name==='AbortError'){
           // Pause during restore: keep the saved data and reset the in-memory
           // state so Resume restarts the restore from the first saved batch.
-          item.source.clear();item.loaded=0;item.nextIndex=0;item.total=null;item.countChecked=false;item.seenPages=new Set();item.mode=null;item.tiles=new Set();item.tileBatches=new Set();item.tileProgress=new Map();item.seenFeatures=new Set();item.pendingFeatures=[];item.restoring=false;
+          resetItemMemory(item);item.restoring=false;
           throw e;
         }
-        console.warn('Cannot restore WFS cache:',e);item.source.clear();item.loaded=0;item.nextIndex=0;item.total=null;item.countChecked=false;item.seenPages=new Set();item.mode=null;item.tiles=new Set();item.tileBatches=new Set();item.tileProgress=new Map();item.seenFeatures=new Set();item.pendingFeatures=[];item.cacheCreated=Date.now();
+        console.warn('Cannot restore WFS cache:',e);resetItemMemory(item);item.cacheCreated=Date.now();
         try{await cacheDelete(item.cacheKey);}catch(err){item.cacheProblem=true;}
       }
       item.restoring=false;
       item.cacheChecked=true;
     }
     if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
-    if(!item.arcgisQueryUrl&&isCsdiWfsUrl(item.url))item.arcgisQueryUrl=await resolveCsdiArcGisQuery(item.url,item.name,controller.signal);
+    if(!item.arcgisQueryUrl&&item.transport!=='wfs'&&isCsdiWfsUrl(item.url))applyArcGisTarget(item,await resolveCsdiArcGisQuery(item.url,item.name,controller.signal));
     if(!item.countChecked){
       setItemStatus(item,'status-checking-total',{note:true});showSelected();
       item.total=await fetchWfsTotal(item,controller.signal);item.countChecked=true;
-      await writeCache(item,null);
+      if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}
     }
+    if(item.mode!=='tiles'&&Number.isInteger(item.total)&&item.total>LARGE_WFS_THRESHOLD)item.renderMode='viewport';
+    if(item.renderMode==='viewport')renderViewport(item);
     if(item.mode===null){item.mode=isCsdiWfsUrl(item.url)?'full':item.total===null||item.total>LARGE_WFS_THRESHOLD?'tiles':'full';}
     if(item.mode==='tiles'){await loadWfsTiles(item,key,controller,gen,pageSize);return;}
     while(true){
       if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
+      if(!item.countChecked){
+        setItemStatus(item,'status-checking-total',{note:true});showSelected();
+        item.total=await fetchWfsTotal(item,controller.signal);item.countChecked=true;
+        if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}
+      }
       setItemStatus(item,'status-loading',{count:true,note:true});showSelected();
       var data=await fetchDataPage(item,item.nextIndex,pageSize,controller.signal);
       if(item.controller!==controller||csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
       var raw=data.features;
       if(!raw.length){
         if(item.total!==null&&item.loaded!==item.total){item.blocked=true;setItemStatus(item,'status-incomplete',{note:true});return;}
-        item.complete=true;await writeCache(item,null);break;
+        item.complete=true;if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}if(item.renderMode==='viewport')renderViewport(item);break;
       }
-      var first=raw[0],props=first.properties||{},firstKey=String(first.id||props.GmlID||props.OBJECTID||JSON.stringify(first));
+      var firstKey=featureIdOf(raw[0],item.oidField);
       if(item.seenPages.has(firstKey)){item.blocked=true;setItemStatus(item,'status-repeated',{count:true,note:true});return;}
-      var features=new ol.format.GeoJSON().readFeatures(data,{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'}),start=item.nextIndex;
+      var start=item.nextIndex,large=item.mode!=='tiles'&&((Number.isInteger(item.total)&&item.total>LARGE_WFS_THRESHOLD)||item.loaded+raw.length>LARGE_WFS_THRESHOLD);
+      var features=large?null:new ol.format.GeoJSON().readFeatures(data,{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
+      var indexRec=buildChunkIndex(start,raw);
       item.seenPages.add(firstKey);item.loaded+=raw.length;item.nextIndex+=raw.length;
-      await writeCache(item,{start:start,features:raw});
+      if(!await writeCache(item,{start:start,features:raw},indexRec)){item.seenPages.delete(firstKey);item.loaded-=raw.length;item.nextIndex=start;cacheChoiceStatus(item);return;}
       if(csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
-      queueFeatures(item,features);setItemStatus(item,'status-loading',{count:true,note:true});showSelected();
+      rememberChunk(item,start,raw);appendChunkIndex(item,indexRec);
+      publishFeatures(item,features,raw,start,true);setItemStatus(item,'status-loading',{count:true,note:true});showSelected();
       if(raw.length<pageSize){
         if(item.total!==null&&item.loaded<item.total){item.blocked=true;setItemStatus(item,'status-incomplete',{note:true});return;}
-        item.complete=true;await writeCache(item,null);break;
+        item.complete=true;if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}if(item.renderMode==='viewport')renderViewport(item);break;
       }
       await new Promise(function(resolve){setTimeout(resolve,0);});
     }
@@ -471,7 +809,7 @@ async function loadWfs(item,key){
     }
   }finally{flushFeatures(item,gen);if(item.controller===controller)item.controller=null;if(csdiState.selected.get(key)===item)showSelected();}
 }
-function featureIdOf(f){var p=f.properties||{};return String(f.id||p.GmlID||p.OBJECTID||JSON.stringify(f));}
+function featureIdOf(f,oidField){var p=f.properties||{};return String(f.id||p.GmlID||(oidField&&p[oidField])||p.OBJECTID||p.objectid||JSON.stringify(f));}
 function tileBbox(tile){
   var parts=tile.split(':'),lat0=HK_LAT0+Number(parts[0])*TILE_DEG,lon0=HK_LON0+Number(parts[1])*TILE_DEG;
   var round=function(v){return Math.round(v*10000)/10000;};
@@ -497,7 +835,7 @@ async function loadWfsTiles(item,key,controller,gen,pageSize){
     if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
     if(item.tiles.size>=HK_TILE_COUNT){
       if(item.total!==null&&item.loaded!==item.total){item.blocked=true;setItemStatus(item,'status-incomplete',{note:true});return;}
-      item.complete=true;await writeCache(item,null);
+      item.complete=true;if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}
       setItemStatus(item,'status-loaded-hk',{count:true});showSelected();return;
     }
     var pending=visibleTileKeys().filter(function(tileKey){return !item.tiles.has(tileKey)&&!deferred.has(tileKey);});
@@ -527,7 +865,7 @@ async function loadWfsTiles(item,key,controller,gen,pageSize){
       }
       var batchKey=tile+'@'+batchStart;
       item.tileBatches.add(batchKey);item.tileProgress.set(tile,start);
-      await writeCache(item,{start:batchKey,features:fresh,nextIndex:start});
+      if(!await writeCache(item,{start:batchKey,features:fresh,nextIndex:start})){cacheChoiceStatus(item);return;}
       if(csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
       setItemStatus(item,'status-loading-area',{count:true,note:true});showSelected();
       if(raw.length<pageSize)break;
@@ -538,7 +876,7 @@ async function loadWfsTiles(item,key,controller,gen,pageSize){
       continue;
     }
     consecutiveFailures=0;item.tiles.add(tile);
-    await writeCache(item,null);
+    if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}
     if(csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
     setItemStatus(item,'status-loading-area',{count:true,note:true});showSelected();
     await new Promise(function(resolve){setTimeout(resolve,0);});
@@ -548,29 +886,70 @@ var csdiMoveTimer=null;
 map.on('moveend',function(){
   clearTimeout(csdiMoveTimer);
   csdiMoveTimer=setTimeout(function(){
-    csdiState.selected.forEach(function(item,key){if(item.mode==='tiles'&&!item.complete&&!item.blocked&&!item.controller)loadWfs(item,key);});
+    csdiState.selected.forEach(function(item,key){if(item.renderMode==='viewport'){renderViewport(item);showSelected();}if(item.mode==='tiles'&&!item.complete&&!item.blocked&&!item.controller&&!item.cacheChoicePending)loadWfs(item,key);});
   },300);
 });
 function safeGeoJsonFilename(value){return (value||'wfs-layer').replace(/[^a-z0-9_-]+/gi,'-').replace(/^-+|-+$/g,'').slice(0,100)||'wfs-layer';}
+function saveDownloadedFile(blob,filename){var objectUrl=URL.createObjectURL(blob),link=document.createElement('a');link.href=objectUrl;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(objectUrl);},60000);}
 async function downloadWfsGeoJson(url,name,title,button){
   button.disabled=true;button.textContent='…';button.title=t('downloading-geojson');button.setAttribute('aria-label',button.title);
+  var writable=null,opfsRoot=null,opfsName='',cancelled=false,pickerUsed=false;
   try{
-    var features=[],startIndex=0,pageSize=WFS_PAGE_SIZE,seenPages=new Set(),arcgisQueryUrl=await resolveCsdiArcGisQuery(url,name,new AbortController().signal);
-    var downloadItem={url:url,name:name,arcgisQueryUrl:arcgisQueryUrl};
-    while(true){
-      var data=await fetchDataPage(downloadItem,startIndex,pageSize,new AbortController().signal),raw=data.features;
-      if(!raw.length)break;
-      var pageKey=featureIdOf(raw[0]);if(seenPages.has(pageKey))break;
-      seenPages.add(pageKey);features.push.apply(features,raw);startIndex+=raw.length;
-      if(raw.length<pageSize)break;
+    var filename=safeGeoJsonFilename(title||name)+'.geojson';
+    if(window.showSaveFilePicker){
+      try{var handle=await window.showSaveFilePicker({suggestedName:filename,types:[{description:'GeoJSON',accept:{'application/geo+json':['.geojson']}}]});writable=await handle.createWritable();pickerUsed=true;}
+      catch(err){if(err&&err.name==='AbortError'){cancelled=true;return;}console.warn('File picker unavailable; using a streamed fallback:',err);}
     }
-    if(!features.length)throw new Error('No features found');
-    var collection={type:'FeatureCollection',name:name,features:features},blob=new Blob([JSON.stringify(collection)],{type:'application/geo+json'}),objectUrl=URL.createObjectURL(blob),link=document.createElement('a');
-    link.href=objectUrl;link.download=safeGeoJsonFilename(title||name)+'.geojson';document.body.append(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(objectUrl);},1000);
-    button.textContent='✓';button.title=t('downloaded-geojson',{n:features.length});button.setAttribute('aria-label',button.title);
+    var parts=[],startIndex=0,featureCount=0,pageSize=WFS_PAGE_SIZE,seenPages=new Set(),controller=new AbortController(),first=true;
+    var cacheKey=url+'|'+name+'|EPSG:4326|'+HK_WFS_BBOX+(isCsdiWfsUrl(url)?'|oid-order':'');
+    var cachedMeta=null;
+    try{var m=await cacheRequest('layers',cacheKey);if(m&&m.complete&&m.mode==='full'&&Number.isFinite(m.expiresAt)&&m.expiresAt>Date.now()&&Number.isSafeInteger(m.nextIndex)&&m.nextIndex>0)cachedMeta=m;}catch(e){}
+    var expectedTotal=cachedMeta?(Number.isSafeInteger(cachedMeta.total)?cachedMeta.total:cachedMeta.nextIndex):null;
+    var downloadItem={url:url,name:name,arcgisQueryUrl:null,oidField:null,transport:null,loaded:0,countChecked:false};
+    if(!cachedMeta){
+      applyArcGisTarget(downloadItem,await resolveCsdiArcGisQuery(url,name,controller.signal));
+      expectedTotal=await fetchWfsTotal(downloadItem,controller.signal);downloadItem.countChecked=true;
+    }
+    if(!writable&&navigator.storage&&navigator.storage.getDirectory){opfsRoot=await navigator.storage.getDirectory();opfsName='csdi-download-'+Date.now()+'.geojson';writable=await (await opfsRoot.getFileHandle(opfsName,{create:true})).createWritable();}
+    if(!writable&&expectedTotal!==null&&expectedTotal>LARGE_WFS_THRESHOLD)throw new Error('This browser cannot stream a large GeoJSON download');
+    var writePart=async function(text){if(writable)await writable.write(text);else parts.push(text);};
+    await writePart('{"type":"FeatureCollection","name":'+JSON.stringify(name)+',"features":[');
+    if(cachedMeta){
+      var cursor=0;
+      while(cursor<cachedMeta.nextIndex){
+        var rec=await cacheRequest('chunks',[cacheKey,cursor]),raw=await decodeChunkFeatures(rec);
+        if(!rec||!Array.isArray(raw)||!raw.length)throw new Error('Cached WFS chunk missing at '+cursor);
+        var encoded=[];for(var ci=0;ci<raw.length;ci++)encoded.push((first?'':',')+JSON.stringify(raw[ci])),first=false;
+        await writePart(encoded.join(''));featureCount+=raw.length;cursor+=raw.length;
+        button.title=t('status-loading',{loaded:featureCount.toLocaleString(),total:Number.isInteger(expectedTotal)?expectedTotal.toLocaleString():featureCount.toLocaleString(),note:''});button.setAttribute('aria-label',button.title);
+        await new Promise(function(resolve){setTimeout(resolve,0);});
+      }
+    }else while(true){
+      downloadItem.loaded=featureCount;
+      if(!downloadItem.countChecked){expectedTotal=await fetchWfsTotal(downloadItem,controller.signal);downloadItem.countChecked=true;}
+      var data=await fetchDataPage(downloadItem,startIndex,pageSize,controller.signal),raw=data.features;
+      if(!raw.length)break;
+      var pageKey=featureIdOf(raw[0],downloadItem.oidField);if(seenPages.has(pageKey))throw new Error('Repeated WFS page at offset '+startIndex);
+      seenPages.add(pageKey);
+      var encoded=[];for(var fi=0;fi<raw.length;fi++)encoded.push((first?'':',')+JSON.stringify(raw[fi])),first=false;
+      await writePart(encoded.join(''));featureCount+=raw.length;startIndex+=raw.length;
+      button.title=t('status-loading',{loaded:featureCount.toLocaleString(),total:Number.isInteger(expectedTotal)?expectedTotal.toLocaleString():featureCount.toLocaleString(),note:''});button.setAttribute('aria-label',button.title);
+      if(raw.length<pageSize)break;
+      if(expectedTotal!==null&&featureCount>expectedTotal)throw new Error('Feature count exceeded reported total');
+      await new Promise(function(resolve){setTimeout(resolve,0);});
+    }
+    if(!featureCount)throw new Error('No features found');
+    if(expectedTotal!==null&&featureCount!==expectedTotal)throw new Error('Incomplete download: '+featureCount+' of '+expectedTotal+' features');
+    await writePart(']}');
+    if(writable){await writable.close();writable=null;}
+    if(opfsRoot&&opfsName){var stored=await (await opfsRoot.getFileHandle(opfsName)).getFile();saveDownloadedFile(stored,filename);var cleanupRoot=opfsRoot,cleanupName=opfsName;setTimeout(function(){cleanupRoot.removeEntry(cleanupName).catch(function(){});},60000);opfsName='';}
+    else if(!pickerUsed)saveDownloadedFile(new Blob(parts,{type:'application/geo+json'}),filename);
+    button.textContent='✓';button.title=t('downloaded-geojson',{n:featureCount});button.setAttribute('aria-label',button.title);
   }catch(err){
+    if(writable){try{await writable.abort();}catch(abortErr){}}
+    if(opfsRoot&&opfsName){try{await opfsRoot.removeEntry(opfsName);}catch(removeErr){}}
     button.textContent='!';button.title=t('download-geojson-failed');button.setAttribute('aria-label',button.title);console.warn('WFS GeoJSON download:',err);
-  }finally{button.disabled=false;setTimeout(function(){button.textContent='↓';button.title=t('download-geojson',{title:title||name});button.setAttribute('aria-label',button.title);},1800);}
+  }finally{button.disabled=false;if(cancelled){button.textContent='↓';button.title=t('download-geojson',{title:title||name});button.setAttribute('aria-label',button.title);}else setTimeout(function(){button.textContent='↓';button.title=t('download-geojson',{title:title||name});button.setAttribute('aria-label',button.title);},1800);}
 }
 function createWfsLayerRow(url,name,title,dataset,department){
   var key=url+'|'+name,row=document.createElement('div');row.className='wfs-layer-row';row.dataset.key=key;
@@ -594,7 +973,7 @@ async function refreshHkGeoTilesWfsCatalog(){
   var button=document.getElementById('refresh-hkgeotiles-wfs');button.disabled=true;hkGeoTilesWfsSummary={key:'checking-wfs'};renderHkGeoTilesWfsCatalog();
   try{
     var u=new URL(HKGEOTILES_WFS_URL);u.searchParams.set('service','WFS');u.searchParams.set('version','2.0.0');u.searchParams.set('request','GetCapabilities');
-    var res=await fetchWithTimeout(u.toString(),{cache:'no-store'},30000);if(!res.ok)throw new Error('HTTP '+res.status);
+    var res=await fetchWithTimeout(wfsRequestUrl(u.toString()),{cache:'no-store'},30000);if(!res.ok)throw new Error('HTTP '+res.status);
     var xml=new DOMParser().parseFromString(await res.text(),'application/xml');if(xml.querySelector('parsererror'))throw new Error('Invalid XML');
     var featureList=Array.from(xml.getElementsByTagNameNS('*','FeatureTypeList'))[0],types=featureList?direct(featureList,'FeatureType'):[];
     var seen=new Set();hkGeoTilesWfsCatalog=types.map(function(node){return {name:localText(node,'Name'),title:localText(node,'Title')||localText(node,'Name')};}).filter(function(entry){if(!entry.name||seen.has(entry.name))return false;seen.add(entry.name);return true;}).sort(function(a,b){return a.title.localeCompare(b.title);});
@@ -605,11 +984,19 @@ async function refreshHkGeoTilesWfsCatalog(){
 }
 document.getElementById('refresh-hkgeotiles-wfs').addEventListener('click',refreshHkGeoTilesWfsCatalog);
 refreshHkGeoTilesWfsCatalog();
+if(navigator.storage&&navigator.storage.getDirectory){
+  navigator.storage.getDirectory().then(async function(root){
+    if(!root||!root.entries)return;
+    for await(var entry of root.entries()){
+      if(entry[0].indexOf('csdi-download-')===0)root.removeEntry(entry[0]).catch(function(){});
+    }
+  }).catch(function(){});
+}
 async function expandDataset(url,dataset,department,container,button){
   button.disabled=true;button.textContent=t('loading-layers');
   try{
     var u=new URL(url);u.searchParams.set('service','WFS');u.searchParams.set('version','2.0.0');u.searchParams.set('request','GetCapabilities');
-    var res=await fetchWithTimeout(u.toString(),{},30000);if(!res.ok)throw new Error('HTTP '+res.status);
+    var res=await fetchWithTimeout(wfsRequestUrl(u.toString()),{},30000);if(!res.ok)throw new Error('HTTP '+res.status);
     var xml=new DOMParser().parseFromString(await res.text(),'application/xml');if(xml.querySelector('parsererror'))throw new Error('Invalid XML');
     var list=Array.from(xml.getElementsByTagNameNS('*','FeatureTypeList'))[0];
     var types=list?direct(list,'FeatureType'):[];container.textContent='';

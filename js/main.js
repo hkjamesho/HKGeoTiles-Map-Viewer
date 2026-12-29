@@ -1,9 +1,9 @@
 import './i18n.js';
 import './map.js';
 import './grids.js';
-import './csdi.js?v=1.6.6';
-import './local-geojson.js';
-import './popup.js';
+import './csdi.js?v=1.6.7';
+import './local-geojson.js?v=1.6.7';
+import './popup.js?v=1.6.7';
 import './coordinates.js';
-import './tools.js';
-import './controls.js?v=1.5.9';
+import './tools.js?v=1.6.7';
+import './controls.js?v=1.6.7';
