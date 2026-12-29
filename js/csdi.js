@@ -12,7 +12,7 @@ var HK_WFS_BBOX = '22.1,113.75,22.6,114.55'; // WFS 2.0 EPSG:4326: latitude, lon
 // Large layers load viewport tiles instead of the whole Hong Kong bbox.
 var HK_LAT0=22.1,HK_LON0=113.75,HK_LAT1=22.6,HK_LON1=114.55,TILE_DEG=0.05;
 var HK_TILE_ROWS=Math.ceil((HK_LAT1-HK_LAT0)/TILE_DEG),HK_TILE_COLS=Math.ceil((HK_LON1-HK_LON0)/TILE_DEG),HK_TILE_COUNT=HK_TILE_ROWS*HK_TILE_COLS;
-var LARGE_WFS_THRESHOLD=20000,WFS_PAGE_SIZE=1000;
+var LARGE_WFS_THRESHOLD=20000,WFS_PAGE_SIZE=1000,LARGE_PAGE_DELAY_MS=250,MAX_AUTO_RETRY_ROUNDS=20;
 var csdiResults = document.getElementById('csdi-results');
 var csdiStatus = document.getElementById('csdi-search-status');
 var selectedBox = document.getElementById('csdi-selected-box');
@@ -243,7 +243,7 @@ function cacheNote(item){return item.cacheProblem?t('cache-not-saved'):'';}
 function formatItemStatus(item){
   if(!item.statusKey)return item.status||'';
   var flags=item.statusFlags||{},statusKey=item.statusKey==='status-loading'&&item.total===null?'status-loading-unknown':item.statusKey;
-  var vars={count:progressCount(item),loaded:item.loaded.toLocaleString(),total:Number.isInteger(item.total)?item.total.toLocaleString():'',note:flags.note?cacheNote(item):'',unknown:item.total===null?t('total-unavailable'):'',saved:item.cacheProblem?t('cache-not-saved'):t('saved-7-days'),usage:flags.usage||item.storageNote||'',shown:(item.shown||0).toLocaleString()};
+  var vars={count:progressCount(item),loaded:item.loaded.toLocaleString(),total:Number.isInteger(item.total)?item.total.toLocaleString():'',note:flags.note?cacheNote(item):'',unknown:item.total===null?t('total-unavailable'):'',saved:item.cacheProblem?t('cache-not-saved'):t('saved-7-days'),usage:flags.usage||item.storageNote||'',shown:(item.shown||0).toLocaleString(),seconds:flags.seconds||0,attempt:flags.attempt||0};
   var text=t(statusKey,vars);
   if(item.renderMode==='viewport'&&item.loaded)text+=' '+t((item.layer&&item.layer.getVisible())||(item.areaLayer&&item.areaLayer.getVisible())?'status-view-features':'status-view-density',vars);
   return text;
@@ -302,7 +302,17 @@ async function writeCache(item,chunk,indexRec){
   }catch(e){item.cacheProblem=true;item.cacheChoicePending=true;await noteStorage(item);console.warn('Could not save WFS cache:',e);return false;}
 }
 function cacheChoiceStatus(item){setItemStatus(item,'status-cache-choice',{count:true,usage:item.storageNote||t('storage-unavailable')});}
-function abortableDelay(signal,ms){return new Promise(function(resolve,reject){var t=setTimeout(function(){signal.removeEventListener('abort',onAbort);resolve();},ms);function onAbort(){clearTimeout(t);reject(new DOMException('Aborted','AbortError'));}signal.addEventListener('abort',onAbort,{once:true});});}
+function abortableDelay(signal,ms){return new Promise(function(resolve,reject){if(signal&&signal.aborted){reject(new DOMException('Aborted','AbortError'));return;}var t=setTimeout(function(){if(signal)signal.removeEventListener('abort',onAbort);resolve();},ms);function onAbort(){clearTimeout(t);reject(new DOMException('Aborted','AbortError'));}if(signal)signal.addEventListener('abort',onAbort,{once:true});});}
+function waitUntilOnline(signal){
+  if(typeof navigator==='undefined'||navigator.onLine!==false)return Promise.resolve();
+  return new Promise(function(resolve,reject){
+    if(signal&&signal.aborted){reject(new DOMException('Aborted','AbortError'));return;}
+    function done(){window.removeEventListener('online',done);if(signal)signal.removeEventListener('abort',onAbort);resolve();}
+    function onAbort(){window.removeEventListener('online',done);reject(new DOMException('Aborted','AbortError'));}
+    window.addEventListener('online',done,{once:true});
+    if(signal)signal.addEventListener('abort',onAbort,{once:true});
+  });
+}
 function parseWfsGml(text){
   var xml=new DOMParser().parseFromString(text,'application/xml');
   if(xml.querySelector('parsererror'))throw new Error('Invalid WFS XML response');
@@ -330,7 +340,14 @@ async function fetchWfsPage(url,signal){
   for(var attempt=0;attempt<5;attempt++){
     if(signal.aborted)throw new DOMException('Aborted','AbortError');
     try{
-      var response=await fetchWithTimeout(requestUrl,{signal:signal},45000);if(!response.ok)throw new Error('HTTP '+response.status);
+      var response=await fetchWithTimeout(requestUrl,{signal:signal},45000);
+      if(!response.ok){
+        var httpErr=new Error('HTTP '+response.status);
+        var retryAfter=response.headers&&response.headers.get('Retry-After');
+        if(retryAfter&&/^\d+$/.test(retryAfter.trim()))httpErr.retryAfterMs=Math.min(60000,Number(retryAfter.trim())*1000);
+        else if(response.status===429||response.status===503)httpErr.retryAfterMs=Math.min(30000,2000*Math.pow(2,attempt));
+        throw httpErr;
+      }
       return parseWfsPage(await response.text());
     }catch(e){
       if(e.name==='AbortError')throw e;
@@ -338,7 +355,11 @@ async function fetchWfsPage(url,signal){
         var fallback=new URL(requestUrl);
         if(fallback.searchParams.has('outputFormat')){fallback.searchParams.delete('outputFormat');requestUrl=fallback.toString();continue;}
       }
-      lastErr=e;if(attempt<4)await abortableDelay(signal,Math.min(16000,1000*Math.pow(2,attempt)));
+      lastErr=e;
+      if(attempt<4){
+        var backoff=e.retryAfterMs||Math.min(16000,1000*Math.pow(2,attempt));
+        await abortableDelay(signal,backoff+Math.floor(Math.random()*400));
+      }
     }
   }
   throw lastErr;
@@ -759,17 +780,7 @@ async function loadWfs(item,key){
       item.restoring=false;
       item.cacheChecked=true;
     }
-    if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
-    if(!item.arcgisQueryUrl&&item.transport!=='wfs'&&isCsdiWfsUrl(item.url))applyArcGisTarget(item,await resolveCsdiArcGisQuery(item.url,item.name,controller.signal));
-    if(!item.countChecked){
-      setItemStatus(item,'status-checking-total',{note:true});showSelected();
-      item.total=await fetchWfsTotal(item,controller.signal);item.countChecked=true;
-      if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}
-    }
-    if(item.mode!=='tiles'&&Number.isInteger(item.total)&&item.total>LARGE_WFS_THRESHOLD)item.renderMode='viewport';
-    if(item.renderMode==='viewport')renderViewport(item);
-    if(item.mode===null){item.mode=isCsdiWfsUrl(item.url)?'full':item.total===null||item.total>LARGE_WFS_THRESHOLD?'tiles':'full';}
-    if(item.mode==='tiles'){await loadWfsTiles(item,key,controller,gen,pageSize);return;}
+    var consecutiveFailures=0,cleanPages=0,pageDelay=LARGE_PAGE_DELAY_MS;
     while(true){
       if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
       if(!item.countChecked){
@@ -778,7 +789,23 @@ async function loadWfs(item,key){
         if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}
       }
       setItemStatus(item,'status-loading',{count:true,note:true});showSelected();
-      var data=await fetchDataPage(item,item.nextIndex,pageSize,controller.signal);
+      var data;
+      try{
+        data=await fetchDataPage(item,item.nextIndex,pageSize,controller.signal);
+        consecutiveFailures=0;cleanPages++;
+        if(cleanPages>=5&&pageDelay>LARGE_PAGE_DELAY_MS)pageDelay=Math.max(LARGE_PAGE_DELAY_MS,Math.round(pageDelay*0.8));
+      }catch(pageErr){
+        if(pageErr.name==='AbortError')throw pageErr;
+        consecutiveFailures++;cleanPages=0;
+        if(consecutiveFailures>MAX_AUTO_RETRY_ROUNDS)throw pageErr;
+        pageDelay=Math.min(2000,Math.max(600,Math.round(pageDelay*1.5)));
+        var waitMs=Math.min(60000,4000*Math.pow(2,Math.min(consecutiveFailures-1,4)))+Math.floor(Math.random()*1000);
+        setItemStatus(item,'status-retrying',{count:true,note:true,seconds:Math.ceil(waitMs/1000),attempt:consecutiveFailures});showSelected();
+        console.warn('CSDI WFS page failed; retrying in '+Math.ceil(waitMs/1000)+'s (attempt '+consecutiveFailures+'):',pageErr);
+        await waitUntilOnline(controller.signal);
+        await abortableDelay(controller.signal,waitMs);
+        continue;
+      }
       if(item.controller!==controller||csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
       var raw=data.features;
       if(!raw.length){
@@ -799,7 +826,7 @@ async function loadWfs(item,key){
         if(item.total!==null&&item.loaded<item.total){item.blocked=true;setItemStatus(item,'status-incomplete',{note:true});return;}
         item.complete=true;if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}if(item.renderMode==='viewport')renderViewport(item);break;
       }
-      await new Promise(function(resolve){setTimeout(resolve,0);});
+      await abortableDelay(controller.signal,(large||(isCsdiWfsUrl(item.url)&&item.loaded>=WFS_PAGE_SIZE*5))?pageDelay:0);
     }
     setItemStatus(item,item.total===null?'status-loaded-unknown':'status-loaded-hk',{count:true});
   }catch(err){
@@ -924,19 +951,37 @@ async function downloadWfsGeoJson(url,name,title,button){
         button.title=t('status-loading',{loaded:featureCount.toLocaleString(),total:Number.isInteger(expectedTotal)?expectedTotal.toLocaleString():featureCount.toLocaleString(),note:''});button.setAttribute('aria-label',button.title);
         await new Promise(function(resolve){setTimeout(resolve,0);});
       }
-    }else while(true){
-      downloadItem.loaded=featureCount;
-      if(!downloadItem.countChecked){expectedTotal=await fetchWfsTotal(downloadItem,controller.signal);downloadItem.countChecked=true;}
-      var data=await fetchDataPage(downloadItem,startIndex,pageSize,controller.signal),raw=data.features;
-      if(!raw.length)break;
-      var pageKey=featureIdOf(raw[0],downloadItem.oidField);if(seenPages.has(pageKey))throw new Error('Repeated WFS page at offset '+startIndex);
-      seenPages.add(pageKey);
-      var encoded=[];for(var fi=0;fi<raw.length;fi++)encoded.push((first?'':',')+JSON.stringify(raw[fi])),first=false;
-      await writePart(encoded.join(''));featureCount+=raw.length;startIndex+=raw.length;
-      button.title=t('status-loading',{loaded:featureCount.toLocaleString(),total:Number.isInteger(expectedTotal)?expectedTotal.toLocaleString():featureCount.toLocaleString(),note:''});button.setAttribute('aria-label',button.title);
-      if(raw.length<pageSize)break;
-      if(expectedTotal!==null&&featureCount>expectedTotal)throw new Error('Feature count exceeded reported total');
-      await new Promise(function(resolve){setTimeout(resolve,0);});
+    }else{
+      var dlFailures=0,dlDelay=LARGE_PAGE_DELAY_MS;
+      while(true){
+        downloadItem.loaded=featureCount;
+        if(!downloadItem.countChecked){expectedTotal=await fetchWfsTotal(downloadItem,controller.signal);downloadItem.countChecked=true;}
+        var data;
+        try{
+          data=await fetchDataPage(downloadItem,startIndex,pageSize,controller.signal);
+          dlFailures=0;
+        }catch(dlErr){
+          if(dlErr.name==='AbortError')throw dlErr;
+          dlFailures++;if(dlFailures>MAX_AUTO_RETRY_ROUNDS)throw dlErr;
+          dlDelay=Math.min(2000,Math.max(600,Math.round(dlDelay*1.5)));
+          var dlWait=Math.min(60000,4000*Math.pow(2,Math.min(dlFailures-1,4)))+Math.floor(Math.random()*1000);
+          button.title=t('status-retrying',{seconds:Math.ceil(dlWait/1000),attempt:dlFailures,count:featureCount.toLocaleString(),note:''});button.setAttribute('aria-label',button.title);
+          console.warn('WFS download page failed; retrying in '+Math.ceil(dlWait/1000)+'s:',dlErr);
+          await waitUntilOnline(controller.signal);
+          await abortableDelay(controller.signal,dlWait);
+          continue;
+        }
+        var raw=data.features;
+        if(!raw.length)break;
+        var pageKey=featureIdOf(raw[0],downloadItem.oidField);if(seenPages.has(pageKey))throw new Error('Repeated WFS page at offset '+startIndex);
+        seenPages.add(pageKey);
+        var encoded=[];for(var fi=0;fi<raw.length;fi++)encoded.push((first?'':',')+JSON.stringify(raw[fi])),first=false;
+        await writePart(encoded.join(''));featureCount+=raw.length;startIndex+=raw.length;
+        button.title=t('status-loading',{loaded:featureCount.toLocaleString(),total:Number.isInteger(expectedTotal)?expectedTotal.toLocaleString():featureCount.toLocaleString(),note:''});button.setAttribute('aria-label',button.title);
+        if(raw.length<pageSize)break;
+        if(expectedTotal!==null&&featureCount>expectedTotal)throw new Error('Feature count exceeded reported total');
+        await abortableDelay(controller.signal,(isCsdiWfsUrl(url)&&((expectedTotal!==null&&expectedTotal>LARGE_WFS_THRESHOLD)||featureCount>=WFS_PAGE_SIZE*5))?dlDelay:0);
+      }
     }
     if(!featureCount)throw new Error('No features found');
     if(expectedTotal!==null&&featureCount!==expectedTotal)throw new Error('Incomplete download: '+featureCount+' of '+expectedTotal+' features');
