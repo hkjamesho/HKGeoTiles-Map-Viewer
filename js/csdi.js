@@ -4,8 +4,10 @@ import { direct, fetchWithTimeout, map } from './map.js';
 var departmentSummary=null;
 
 // ---------- CSDI catalogue and WFS vector overlays ----------
-// Catalogue links are accepted only from CSDI's own WFS service endpoint.
+// Only explicitly supported catalogue endpoints may provide WFS layers.
 var csdiState = { query:'', department:'', page:0, pageSize:8, matches:[], selected:new Map(), searchSeq:0 };
+var HKGEOTILES_WFS_URL='https://hkgeotiles.app/wfs';
+var hkGeoTilesWfsCatalog=[],hkGeoTilesWfsSummary={key:'checking-wfs',n:0};
 var HK_WFS_BBOX = '22.1,113.75,22.6,114.55'; // WFS 2.0 EPSG:4326: latitude, longitude
 // Large layers load viewport tiles instead of the whole Hong Kong bbox.
 var HK_LAT0=22.1,HK_LON0=113.75,HK_LAT1=22.6,HK_LON1=114.55,TILE_DEG=0.05;
@@ -42,7 +44,7 @@ function styleForDepartment(department){
   var style=new ol.style.Style({stroke:new ol.style.Stroke({color:color,width:2.6,lineDash:patterns[(hash>>>18)%patterns.length]}),fill:new ol.style.Fill({color:fill}),image:point});
   var result={style:style,color:color,fill:fill,shape:shape,lineDash:patterns[(hash>>>18)%patterns.length],symbol:symbols[shape]};departmentStyles.set(department,result);return result;
 }
-// Legend reflects the styles of departments with selected WFS layers.
+// Legend reflects the distinct styles of selected WFS layers and CSDI providers.
 var legend=document.getElementById('map-legend'),legendEntries=document.getElementById('legend-entries');
 function svgNode(tag,attributes){var n=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.keys(attributes).forEach(function(k){n.setAttribute(k,attributes[k]);});return n;}
 function legendIcon(style,point){
@@ -60,18 +62,32 @@ function legendIcon(style,point){
   var span=document.createElement('span');span.className='legend-mark';span.append(svg);return span;
 }
 function updateMapLegend(){
-  var departments=new Map();csdiState.selected.forEach(function(item){departments.set(item.department,item.departmentStyle);});
-  legend.hidden=departments.size===0;legendEntries.textContent='';
-  Array.from(departments.keys()).sort(function(a,b){return a.localeCompare(b);}).forEach(function(name){
+  var entries=new Map();csdiState.selected.forEach(function(item){entries.set(item.legendLabel,item.departmentStyle);});
+  legend.hidden=entries.size===0;legendEntries.textContent='';
+  Array.from(entries.keys()).sort(function(a,b){return a.localeCompare(b);}).forEach(function(name){
     var row=document.createElement('div');row.className='legend-row';
     var label=document.createElement('span');label.className='legend-name';label.textContent=name;
-    var point=legendIcon(departments.get(name),true),area=legendIcon(departments.get(name),false);
+    var point=legendIcon(entries.get(name),true),area=legendIcon(entries.get(name),false);
     point.setAttribute('aria-label','Point style');area.setAttribute('aria-label','Area style');row.append(label,point,area);legendEntries.append(row);
   });
 }
 function localText(node,name){var child=direct(node,name)[0];return child ? child.textContent.trim() : '';}
 function safeWfs(value){
-  try {var u=new URL(value); if(u.protocol!=='https:'||u.hostname!=='portal.csdi.gov.hk'||!/^\/server\/services\/common\/[^/]+\/MapServer\/WFSServer\/?$/i.test(u.pathname)) return null; u.search='';u.hash='';return u.toString();}catch(e){return null;}
+  try {
+    var u=new URL(value);
+    if(u.protocol!=='https:')return null;
+    var isCsdi=u.hostname==='portal.csdi.gov.hk'&&/^\/server\/services\/common\/[^/]+\/MapServer\/WFSServer\/?$/i.test(u.pathname);
+    var isHkGeoTiles=u.hostname==='hkgeotiles.app'&&u.pathname==='/wfs';
+    if(!isCsdi&&!isHkGeoTiles)return null;
+    u.search='';u.hash='';return u.toString();
+  }catch(e){return null;}
+}
+function wfsOutputFormat(url){
+  try{
+    var u=new URL(url);
+    if(u.hostname==='hkgeotiles.app'&&u.pathname==='/wfs')return 'application/json';
+  }catch(e){}
+  return 'application/json';
 }
 // Cache each WFS batch and its checkpoint together in IndexedDB.
 // A cache expires 7 days after its first download, not after each access.
@@ -213,7 +229,10 @@ function clusterStyleFor(departmentStyle,size){
 }
 function addCsdi(url,name,title,dataset,department){
   var key=url+'|'+name;if(csdiState.selected.has(key))return;
-  department=department||'Other data providers';var departmentStyle=styleForDepartment(department);
+  department=department||'Other data providers';
+  var isHkGeoTiles=url===HKGEOTILES_WFS_URL;
+  var styleKey=isHkGeoTiles?'HKGeoTiles.app|'+name:department;
+  var departmentStyle=styleForDepartment(styleKey),legendLabel=isHkGeoTiles?title:department;
   // Points render through a cluster source; lines and polygons use a plain layer.
   var pointSrc=new ol.source.Vector(),areaSrc=new ol.source.Vector();
   var src={clear:function(){pointSrc.clear();areaSrc.clear();},addFeatures:function(features){
@@ -230,7 +249,7 @@ function addCsdi(url,name,title,dataset,department){
   var areaLayer=new ol.layer.Vector({source:areaSrc,style:departmentStyle.style,zIndex:999+csdiState.selected.size});
   layer.set('csdiWfsLabel',department+' — '+dataset+' — '+title);areaLayer.set('csdiWfsLabel',department+' — '+dataset+' — '+title);
   map.addLayer(areaLayer);
-  map.addLayer(layer);var item={url:url,name:name,label:dataset+' — '+title,department:department,departmentStyle:departmentStyle,layer:layer,areaLayer:areaLayer,source:src,status:t('status-loading-hk'),statusKey:'status-loading-hk',controller:null,loaded:0,nextIndex:0,total:null,countChecked:false,complete:false,blocked:false,seenPages:new Set(),cacheKey:key+'|EPSG:4326|'+HK_WFS_BBOX,cacheCreated:Date.now(),cacheChecked:false,cacheProblem:false,refreshing:false,restoring:false,generation:0,mode:null,tiles:new Set(),seenFeatures:new Set(),pendingFeatures:[]};csdiState.selected.set(key,item);
+  map.addLayer(layer);var item={url:url,name:name,label:dataset+' — '+title,department:department,legendLabel:legendLabel,departmentStyle:departmentStyle,layer:layer,areaLayer:areaLayer,source:src,status:t('status-loading-hk'),statusKey:'status-loading-hk',controller:null,loaded:0,nextIndex:0,total:null,countChecked:false,complete:false,blocked:false,seenPages:new Set(),cacheKey:key+'|EPSG:4326|'+HK_WFS_BBOX,cacheCreated:Date.now(),cacheChecked:false,cacheProblem:false,refreshing:false,restoring:false,generation:0,mode:null,tiles:new Set(),seenFeatures:new Set(),pendingFeatures:[]};csdiState.selected.set(key,item);
   document.querySelectorAll('.csdi-types input[type=checkbox]').forEach(function(box){if(box.dataset.key===key)box.checked=true;});
   showSelected();updateMapLegend();loadWfs(item,key);
 }
@@ -299,7 +318,7 @@ async function loadWfs(item,key){
     while(true){
       if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
       setItemStatus(item,'status-loading',{count:true,note:true});showSelected();
-      var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,outputFormat:'GeoJSON',srsName:'EPSG:4326',bbox:HK_WFS_BBOX,count:String(pageSize),resultType:'results',startIndex:String(item.nextIndex)};
+      var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,outputFormat:wfsOutputFormat(item.url),srsName:'EPSG:4326',bbox:HK_WFS_BBOX,count:String(pageSize),resultType:'results',startIndex:String(item.nextIndex)};
       Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});
       var data=await fetchWfsPage(u.toString(),controller.signal);
       if(item.controller!==controller||csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
@@ -315,6 +334,10 @@ async function loadWfs(item,key){
       await writeCache(item,{start:start,features:raw});
       if(csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
       queueFeatures(item,features);setItemStatus(item,'status-loading',{count:true,note:true});showSelected();
+      if(raw.length<pageSize){
+        if(item.total!==null&&item.loaded<item.total){item.blocked=true;setItemStatus(item,'status-incomplete',{note:true});return;}
+        item.complete=true;await writeCache(item,null);break;
+      }
       await new Promise(function(resolve){setTimeout(resolve,0);});
     }
     setItemStatus(item,'status-loaded-hk',{count:true});
@@ -362,7 +385,7 @@ async function loadWfsTiles(item,key,controller,gen,pageSize){
     while(true){
       if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
       setItemStatus(item,'status-loading-area',{count:true,note:true});showSelected();
-      var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,outputFormat:'GeoJSON',srsName:'EPSG:4326',bbox:bbox,count:String(pageSize),resultType:'results',startIndex:String(start)};
+      var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,outputFormat:wfsOutputFormat(item.url),srsName:'EPSG:4326',bbox:bbox,count:String(pageSize),resultType:'results',startIndex:String(start)};
       Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});
       var data;
       try{data=await fetchWfsPage(u.toString(),controller.signal);}
@@ -374,6 +397,7 @@ async function loadWfsTiles(item,key,controller,gen,pageSize){
       if(seen.has(firstKey)){item.blocked=true;setItemStatus(item,'status-repeated',{count:true,note:true});return;}
       seen.add(firstKey);start+=raw.length;
       for(var r=0;r<raw.length;r++)acc.push(raw[r]);
+      if(raw.length<pageSize)break;
       await new Promise(function(resolve){setTimeout(resolve,0);});
     }
     if(deferred.has(tile)){
@@ -402,6 +426,58 @@ map.on('moveend',function(){
     csdiState.selected.forEach(function(item,key){if(item.mode==='tiles'&&!item.complete&&!item.blocked&&!item.controller)loadWfs(item,key);});
   },300);
 });
+function safeGeoJsonFilename(value){return (value||'wfs-layer').replace(/[^a-z0-9_-]+/gi,'-').replace(/^-+|-+$/g,'').slice(0,100)||'wfs-layer';}
+async function downloadWfsGeoJson(url,name,title,button){
+  button.disabled=true;button.textContent='…';button.title=t('downloading-geojson');button.setAttribute('aria-label',button.title);
+  try{
+    var features=[],startIndex=0,pageSize=10000,seenPages=new Set();
+    while(true){
+      var u=new URL(url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:name,outputFormat:wfsOutputFormat(url),srsName:'EPSG:4326',bbox:HK_WFS_BBOX,count:String(pageSize),startIndex:String(startIndex)};
+      Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});
+      var data=await fetchWfsPage(u.toString(),new AbortController().signal),raw=data.features;
+      if(!raw.length)break;
+      var pageKey=featureIdOf(raw[0]);if(seenPages.has(pageKey))break;
+      seenPages.add(pageKey);features.push.apply(features,raw);startIndex+=raw.length;
+      if(raw.length<pageSize)break;
+    }
+    if(!features.length)throw new Error('No features found');
+    var collection={type:'FeatureCollection',name:name,features:features},blob=new Blob([JSON.stringify(collection)],{type:'application/geo+json'}),objectUrl=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=objectUrl;link.download=safeGeoJsonFilename(title||name)+'.geojson';document.body.append(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(objectUrl);},1000);
+    button.textContent='✓';button.title=t('downloaded-geojson',{n:features.length});button.setAttribute('aria-label',button.title);
+  }catch(err){
+    button.textContent='!';button.title=t('download-geojson-failed');button.setAttribute('aria-label',button.title);console.warn('WFS GeoJSON download:',err);
+  }finally{button.disabled=false;setTimeout(function(){button.textContent='↓';button.title=t('download-geojson',{title:title||name});button.setAttribute('aria-label',button.title);},1800);}
+}
+function createWfsLayerRow(url,name,title,dataset,department){
+  var key=url+'|'+name,row=document.createElement('div');row.className='wfs-layer-row';
+  var label=document.createElement('label'),cb=document.createElement('input');label.className='row';cb.type='checkbox';cb.dataset.key=key;cb.checked=csdiState.selected.has(key);
+  cb.addEventListener('change',function(){if(cb.checked)addCsdi(url,name,title,dataset,department);else removeCsdi(key);});
+  var text=document.createElement('span');text.textContent=title;label.append(cb,text);
+  var download=document.createElement('button');download.type='button';download.className='wfs-download';download.textContent='↓';
+  download.title=t('download-geojson',{title:title||name});download.setAttribute('aria-label',download.title);
+  download.addEventListener('click',function(){downloadWfsGeoJson(url,name,title,download);});
+  row.append(label,download);return row;
+}
+function renderHkGeoTilesWfsCatalog(){
+  var list=document.getElementById('hkgeotiles-wfs-list'),status=document.getElementById('hkgeotiles-wfs-status');
+  status.textContent=t(hkGeoTilesWfsSummary.key,hkGeoTilesWfsSummary);list.textContent='';
+  hkGeoTilesWfsCatalog.forEach(function(entry){list.append(createWfsLayerRow(HKGEOTILES_WFS_URL,entry.name,entry.title,'HKGeoTiles.app','HKGeoTiles.app'));});
+}
+async function refreshHkGeoTilesWfsCatalog(){
+  var button=document.getElementById('refresh-hkgeotiles-wfs');button.disabled=true;hkGeoTilesWfsSummary={key:'checking-wfs'};renderHkGeoTilesWfsCatalog();
+  try{
+    var u=new URL(HKGEOTILES_WFS_URL);u.searchParams.set('service','WFS');u.searchParams.set('version','2.0.0');u.searchParams.set('request','GetCapabilities');
+    var res=await fetchWithTimeout(u.toString(),{cache:'no-store'},30000);if(!res.ok)throw new Error('HTTP '+res.status);
+    var xml=new DOMParser().parseFromString(await res.text(),'application/xml');if(xml.querySelector('parsererror'))throw new Error('Invalid XML');
+    var featureList=Array.from(xml.getElementsByTagNameNS('*','FeatureTypeList'))[0],types=featureList?direct(featureList,'FeatureType'):[];
+    var seen=new Set();hkGeoTilesWfsCatalog=types.map(function(node){return {name:localText(node,'Name'),title:localText(node,'Title')||localText(node,'Name')};}).filter(function(entry){if(!entry.name||seen.has(entry.name))return false;seen.add(entry.name);return true;}).sort(function(a,b){return a.title.localeCompare(b.title);});
+    if(!hkGeoTilesWfsCatalog.length)throw new Error('No feature types found');
+    hkGeoTilesWfsSummary={key:'synced-wfs',n:hkGeoTilesWfsCatalog.length};
+  }catch(err){hkGeoTilesWfsSummary={key:'wfs-catalogue-failed'};console.warn('HKGeoTiles WFS catalogue:',err);}
+  finally{button.disabled=false;renderHkGeoTilesWfsCatalog();}
+}
+document.getElementById('refresh-hkgeotiles-wfs').addEventListener('click',refreshHkGeoTilesWfsCatalog);
+refreshHkGeoTilesWfsCatalog();
 async function expandDataset(url,dataset,department,container,button){
   button.disabled=true;button.textContent=t('loading-layers');
   try{
@@ -411,12 +487,7 @@ async function expandDataset(url,dataset,department,container,button){
     var list=Array.from(xml.getElementsByTagNameNS('*','FeatureTypeList'))[0];
     var types=list?direct(list,'FeatureType'):[];container.textContent='';
     if(!types.length){container.textContent=t('no-wfs-layers');container.className='csdi-note';}
-    types.forEach(function(t){var name=localText(t,'Name'),title=localText(t,'Title')||name;if(!name)return;
-      var key=url+'|'+name;var label=document.createElement('label');label.className='row';
-      var cb=document.createElement('input');cb.type='checkbox';cb.dataset.key=key;cb.checked=csdiState.selected.has(key);
-      cb.addEventListener('change',function(){if(cb.checked)addCsdi(url,name,title,dataset,department);else removeCsdi(key);});
-      var text=document.createElement('span');text.textContent=title;label.append(cb,text);container.append(label);
-    });
+    types.forEach(function(t){var name=localText(t,'Name'),title=localText(t,'Title')||name;if(name)container.append(createWfsLayerRow(url,name,title,dataset,department));});
     button.textContent=t('hide-layers');button.disabled=false;
     button.onclick=function(){container.hidden=!container.hidden;button.textContent=container.hidden?t('show-layers'):t('hide-layers');};
   }catch(err){container.textContent=t('wfs-layers-failed');container.className='csdi-note';button.textContent=t('retry');button.disabled=false;console.warn('CSDI capabilities:',err);}
@@ -563,7 +634,7 @@ document.getElementById('csdi-prev').addEventListener('click',function(){if(csdi
 document.getElementById('csdi-next').addEventListener('click',function(){if((csdiState.page+1)*csdiState.pageSize<csdiState.matches.length){csdiState.page++;renderSearchPage();}});
 
 onLanguageChange(function(){
-  showSelected();
+  showSelected();renderHkGeoTilesWfsCatalog();
   if(departmentIndex){
     fillDepartmentSelect(document.getElementById('csdi-dept-select'),'choose-department');
     fillDepartmentSelect(document.getElementById('csdi-search-dept'),'all-departments');

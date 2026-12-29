@@ -43,6 +43,7 @@ function setSidebarCollapsed(collapsed,persist){
   layerPanel.inert=collapsed;layerPanel.setAttribute('aria-hidden',String(collapsed));
   requestAnimationFrame(function(){map.updateSize();updateCentreCoordinates();});
   if(persist){try{localStorage.setItem(SIDEBAR_KEY,collapsed?'1':'0');}catch(err){}}
+  syncLayerPanelControls();
 }
 panelToggle.addEventListener('click',function(){setSidebarCollapsed(!document.body.classList.contains('sidebar-collapsed'),true);});
 layerPanel.addEventListener('transitionend',function(event){if(event.propertyName==='width')map.updateSize();});
@@ -66,21 +67,39 @@ controlsToggle.addEventListener('click',function(){setMapControlsVisible(documen
 document.getElementById('map-search-hide').addEventListener('click',function(){setMapControlsVisible(false);controlsToggle.focus();});
 onLanguageChange(function(){var key=document.body.classList.contains('map-controls-hidden')?'show-map-controls':'hide-map-controls';controlsToggle.title=t(key);controlsToggle.setAttribute('aria-label',controlsToggle.title);});
 
-// ---------- Mobile bottom navigation ----------
-function closeMobilePanel(){
-  document.body.classList.remove('panel-open');
-  document.querySelectorAll('.mobile-layer-tabs button').forEach(function(button){button.setAttribute('aria-pressed','false');button.setAttribute('aria-expanded','false');});
+// ---------- Layer panel tabs ----------
+var layerPanelButtons=Array.from(document.querySelectorAll('[data-panel]')),layerPanelNames=['base','wmts','wfs','csdi'],LAYER_PANEL_KEY='hkgeotiles-layer-panel';
+function syncLayerPanelControls(){
+  if(!layerPanelButtons)return;
+  var selected=document.body.dataset.mobilePanel,desktopOpen=desktopMedia.matches&&!document.body.classList.contains('sidebar-collapsed'),mobileOpen=!desktopMedia.matches&&document.body.classList.contains('panel-open');
+  layerPanelButtons.forEach(function(button){
+    var active=button.dataset.panel===selected;
+    button.setAttribute('aria-pressed',String(active));
+    button.setAttribute('aria-expanded',String(active&&(desktopOpen||mobileOpen)));
+  });
 }
-document.querySelectorAll('.mobile-layer-tabs button').forEach(function(button){
-  button.setAttribute('aria-expanded','false');
+function selectLayerPanel(name,persist){
+  if(layerPanelNames.indexOf(name)<0)name='base';
+  document.body.dataset.mobilePanel=name;
+  if(persist){try{localStorage.setItem(LAYER_PANEL_KEY,name);}catch(err){}}
+  syncLayerPanelControls();
+}
+function closeMobilePanel(){document.body.classList.remove('panel-open');syncLayerPanelControls();}
+layerPanelButtons.forEach(function(button){
   button.addEventListener('click',function(){
-    var name=button.dataset.panel;
-    var close=document.body.classList.contains('panel-open') && document.body.dataset.mobilePanel===name;
-    document.body.dataset.mobilePanel=name;document.body.classList.toggle('panel-open',!close);
-    document.querySelectorAll('.mobile-layer-tabs button').forEach(function(b){var active=!close&&b===button;b.setAttribute('aria-pressed',String(active));b.setAttribute('aria-expanded',String(active));});
-    document.getElementById('panel').scrollTop=0;
+    var name=button.dataset.panel,selected=name===document.body.dataset.mobilePanel;
+    selectLayerPanel(name,true);
+    if(desktopMedia.matches){
+      setSidebarCollapsed(selected&&!document.body.classList.contains('sidebar-collapsed'),true);
+    }else{
+      document.body.classList.toggle('panel-open',!(selected&&document.body.classList.contains('panel-open')));
+      syncLayerPanelControls();
+    }
+    layerPanel.scrollTop=0;
   });
 });
+var savedLayerPanel='base';try{savedLayerPanel=localStorage.getItem(LAYER_PANEL_KEY)||'base';}catch(err){}
+selectLayerPanel(savedLayerPanel,false);syncSidebarForViewport();
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.body.classList.contains('panel-open'))closeMobilePanel();});
 
 var fullscreenButton=document.getElementById('tool-fullscreen'),fullscreenRoot=document.getElementById('app');

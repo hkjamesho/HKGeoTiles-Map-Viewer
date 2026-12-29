@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="HK GeoTiles">
-<title>HK GeoTiles — CSDI WFS Map Viewer v1.5.11</title>
+<title>HK GeoTiles — CSDI WFS Map Viewer v1.6.0</title>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/hkgeotiles-icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/hkgeotiles-icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -68,6 +68,12 @@
   #panel h2:first-child{margin-top:0}
   .card{background:var(--canvas);border:1px solid var(--border);border-radius:8px;padding:8px 10px}
   .card + .card{margin-top:6px}
+  .sidebar-layer-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:sticky;top:-16px;z-index:5;margin:-16px -16px 16px;background:var(--canvas);border-bottom:1px solid var(--border);padding:6px}
+  .sidebar-layer-tabs button{min-width:0;height:46px;padding:4px 3px;border:0;border-right:1px solid var(--border);border-bottom:2px solid transparent;background:transparent;color:var(--secondary);font:600 10px/1.1 system-ui,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+  .sidebar-layer-tabs button:last-child{border-right:0}
+  .sidebar-layer-tabs button:hover{background:var(--soft);color:var(--text)}
+  .sidebar-layer-tabs button[aria-pressed="true"]{color:var(--accent);border-bottom-color:var(--accent);background:var(--soft)}
+  .sidebar-tab-icon{font-size:17px;line-height:1;font-weight:400}
   label.row{display:flex;align-items:center;gap:8px;padding:3px 0;cursor:pointer;line-height:1.35}
   label.row input{accent-color:var(--accent);margin:0;flex:0 0 auto}
   label.row span{min-width:0}
@@ -96,7 +102,7 @@
   .csdi-tabs{display:flex;gap:4px;margin-bottom:10px;border-bottom:1px solid var(--border)}
   .csdi-tab{font:inherit;padding:8px 10px;color:var(--secondary);border:0;background:transparent;cursor:pointer;border-bottom:2px solid transparent}
   .csdi-tab[aria-selected="true"]{color:var(--accent);border-color:var(--accent);font-weight:600}
-  .csdi-tab:focus-visible,.csdi-btn:focus-visible,.mobile-layer-tabs button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .csdi-tab:focus-visible,.csdi-btn:focus-visible,.sidebar-layer-tabs button:focus-visible,.mobile-layer-tabs button:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
   .csdi-select{width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--canvas);font:inherit}
   .csdi-search{display:flex;gap:6px}
   .csdi-search input,.bookmark-name{width:100%;min-width:0;border:1px solid var(--border);border-radius:6px;padding:8px;font:inherit;background:var(--canvas);color:var(--text)}
@@ -114,6 +120,12 @@
   .department-symbol{display:inline-flex;align-items:center;justify-content:center;min-width:18px;font-size:17px;font-weight:700;line-height:1}
   .department-label{font-size:12px;color:var(--secondary);margin:2px 0 4px 20px;overflow-wrap:anywhere}
   .csdi-types{padding:5px 0 0 4px}
+  .wfs-layer-row{display:flex;align-items:center;gap:6px;min-width:0}
+  .wfs-layer-row > label.row{flex:1;min-width:0}
+  .wfs-download{flex:0 0 auto;width:28px;height:26px;border:1px solid var(--border);border-radius:99px;background:var(--soft);color:var(--secondary);font:700 14px/1 system-ui,sans-serif;cursor:pointer;display:grid;place-items:center;padding:0}
+  .wfs-download:hover:not(:disabled){border-color:var(--accent);background:var(--canvas);color:var(--accent)}
+  .wfs-download:disabled{opacity:.55;cursor:wait}
+  .wfs-download:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
   #map{flex:1;min-width:0}
   #panel-toggle{
     display:grid;position:absolute;top:50%;left:var(--panel-width);z-index:40;width:28px;height:48px;place-items:center;
@@ -149,6 +161,11 @@
   .legend-mark{display:flex;align-items:center;justify-content:center}
   .legend-mark svg{width:24px;height:24px;display:block}
   .mobile-layer-tabs{display:none}
+  body[data-mobile-panel="base"] .mobile-panel-section:not(#base-section),
+  body[data-mobile-panel="wmts"] .mobile-panel-section:not(#wmts-section),
+  body[data-mobile-panel="wfs"] .mobile-panel-section:not(#wfs-section),
+  body[data-mobile-panel="csdi"] .mobile-panel-section:not(#csdi-section){display:none}
+  .mobile-panel-section h2:first-child{margin-top:0}
   .map-crosshair{position:absolute;left:50%;top:50%;z-index:15;width:32px;height:32px;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}
   .map-crosshair::before,.map-crosshair::after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(20,20,20,.45)}
   .map-crosshair::before{left:0;top:15px;width:32px;height:2px}
@@ -258,14 +275,12 @@
   @media (max-width:760px){
     #panel{position:absolute;inset:0 auto 58px 0;z-index:30;width:var(--panel-width);padding:16px;transform:translateX(-100%);transition:transform .2s;box-shadow:0 4px 12px rgba(0,0,0,.08)}
     body.panel-open #panel{transform:none}
+    .sidebar-layer-tabs{display:none}
     #panel-toggle{display:none}
     .mobile-layer-tabs{display:flex;position:absolute;bottom:0;left:0;right:0;height:58px;z-index:50;background:var(--canvas);border-top:1px solid var(--border)}
     .mobile-layer-tabs button{flex:1;border:0;background:transparent;color:var(--secondary);font:inherit;font-size:11px;font-weight:600;cursor:pointer;padding:5px 2px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;line-height:1.1}
     .mobile-tab-icon{display:grid;place-items:center;width:20px;height:20px;font-size:18px;line-height:1;font-weight:400}
     .mobile-layer-tabs button[aria-pressed="true"]{color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
-    body[data-mobile-panel="base"] .mobile-panel-section:not(#base-section),
-    body[data-mobile-panel="wmts"] .mobile-panel-section:not(#wmts-section),
-    body[data-mobile-panel="csdi"] .mobile-panel-section:not(#csdi-section){display:none}
     #coords{bottom:64px;width:min(330px,calc(100% - 16px));font-size:10px}
     .coord-grid{gap:2px 8px}
     #map .ol-scale-line{top:64px;bottom:auto}
@@ -298,12 +313,12 @@
   }
 </style>
 </head>
-<body>
+<body data-mobile-panel="base">
 <div id="app">
   <header>
     <img class="brand-logo" src="assets/Hkgeotiles-logo-preview_(1).png" alt="香港圖磚 original red seal logo" width="40" height="40">
     <div class="brand-copy">
-      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.5.11</span></h1>
+      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.6.0</span></h1>
       <p data-i18n="subtitle">Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
     </div>
     <div class="header-controls">
@@ -326,6 +341,12 @@
   <div id="main">
     <button id="panel-toggle" type="button" aria-label="Collapse layer panel" aria-controls="panel" aria-expanded="true" title="Collapse layer panel">‹</button>
     <aside id="panel" data-i18n-aria="panel-aria" aria-label="Layer panel">
+      <nav class="sidebar-layer-tabs" data-i18n-aria="mobile-layers" aria-label="Map layers">
+        <button type="button" data-panel="base" aria-controls="base-section" aria-pressed="true"><span class="sidebar-tab-icon" aria-hidden="true">▦</span><span data-i18n="tab-base">Base maps</span></button>
+        <button type="button" data-panel="wmts" aria-controls="wmts-section" aria-pressed="false"><span class="sidebar-tab-icon" aria-hidden="true">▧</span><span data-i18n="tab-overlays">Overlays</span></button>
+        <button type="button" data-panel="wfs" aria-controls="wfs-section" aria-pressed="false"><span class="sidebar-tab-icon" aria-hidden="true">⌁</span><span data-i18n="tab-wfs">WFS</span></button>
+        <button type="button" data-panel="csdi" aria-controls="csdi-section" aria-pressed="false"><span class="sidebar-tab-icon" aria-hidden="true">◈</span><span data-i18n="tab-csdi">CSDI</span></button>
+      </nav>
       <section id="base-section" class="mobile-panel-section">
       <h2 data-i18n="base-map">Base map</h2>
       <div class="card" id="basemaps"></div>
@@ -354,13 +375,22 @@
       <p class="catalogue-status"><span id="catalogue-status" role="status" data-i18n="checking-layers" aria-live="polite">Checking for new layers…</span> <button type="button" id="refresh-layers" data-i18n="refresh">Refresh</button></p>
       <div id="overlay-groups" style="margin-top:8px"></div>
       </section>
-      <section id="csdi-section" class="mobile-panel-section">
-      <h2 data-i18n="csdi-layers">CSDI WFS layers</h2>
+      <section id="wfs-section" class="mobile-panel-section">
+      <h2 data-i18n="csdi-layers">WFS layers</h2>
       <div class="card" id="csdi-selected-box" hidden style="margin-top:8px">
-        <strong data-i18n="selected-csdi">Selected CSDI layers</strong>
+        <strong data-i18n="selected-csdi">Selected WFS layers</strong>
         <div id="csdi-selected"></div>
-        <p class="csdi-note" data-i18n="csdi-style-note">Each department has its own colour, point shape and line pattern. WFS batches are saved on this device for up to 7 days when browser storage is available.</p>
+        <p class="csdi-note" data-i18n="csdi-style-note">Each provider has its own colour, point shape and line pattern. WFS batches are saved on this device for up to 7 days when browser storage is available.</p>
       </div>
+      <div class="card">
+        <strong data-i18n="hkgeotiles-wfs">HKGeoTiles.app WFS</strong>
+        <p class="csdi-note" data-i18n="hkgeotiles-wfs-note">Choose a live collection or catalog layer published by HKGeoTiles.app.</p>
+        <p class="catalogue-status"><span id="hkgeotiles-wfs-status" role="status" data-i18n="checking-wfs" aria-live="polite">Checking the WFS catalog…</span> <button type="button" id="refresh-hkgeotiles-wfs" data-i18n="refresh">Refresh</button></p>
+        <div class="csdi-types" id="hkgeotiles-wfs-list"></div>
+      </div>
+      </section>
+      <section id="csdi-section" class="mobile-panel-section">
+      <h2 data-i18n="csdi-catalogue">CSDI catalog</h2>
       <div class="card">
         <div class="csdi-tabs" role="tablist" data-i18n-aria="csdi-views" aria-label="CSDI browsing mode">
           <button class="csdi-tab" id="csdi-tab-search" type="button" role="tab" aria-selected="true" aria-controls="csdi-search-panel" tabindex="0" data-i18n="csdi-search-tab">Search</button>
@@ -466,8 +496,9 @@
     </div>
     <nav class="mobile-layer-tabs" data-i18n-aria="mobile-layers" aria-label="Map layers">
       <button type="button" data-panel="base" aria-controls="panel" aria-pressed="false"><span class="mobile-tab-icon" aria-hidden="true">▦</span><span data-i18n="tab-base">Base maps</span></button>
-      <button type="button" data-panel="wmts" aria-controls="panel" aria-pressed="false"><span class="mobile-tab-icon" aria-hidden="true">▧</span><span>WMTS</span></button>
-      <button type="button" data-panel="csdi" aria-controls="panel" aria-pressed="false"><span class="mobile-tab-icon" aria-hidden="true">◈</span><span>CSDI WFS</span></button>
+      <button type="button" data-panel="wmts" aria-controls="panel" aria-pressed="false"><span class="mobile-tab-icon" aria-hidden="true">▧</span><span data-i18n="tab-overlays">Overlays</span></button>
+      <button type="button" data-panel="wfs" aria-controls="panel" aria-pressed="false"><span class="mobile-tab-icon" aria-hidden="true">⌁</span><span data-i18n="tab-wfs">WFS</span></button>
+      <button type="button" data-panel="csdi" aria-controls="panel" aria-pressed="false"><span class="mobile-tab-icon" aria-hidden="true">◈</span><span data-i18n="tab-csdi">CSDI</span></button>
     </nav>
   </div>
   <dialog id="map-help-dialog" class="map-help" aria-labelledby="map-help-heading">
@@ -490,6 +521,6 @@
 <script src="https://cdn.jsdelivr.net/npm/proj4@2.23.1/dist/proj4.js" integrity="sha384-w52ORsRFXqv0izs2YugQ9RUa3Fl356ip1SNnZK9QWpYxelnL1CM5VHysCWW2wvQZ" crossorigin="anonymous"></script>
 <script src="js/hkcoords.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mgrs@2.0.0/dist/mgrs.min.js" integrity="sha384-wfxqph3QmcjpMRUBghNCcBu34WRkMJlOb2RUJ+dKsRhGZykXluuPJclupj0XHqu/" crossorigin="anonymous"></script>
-<script type="module" src="js/main.js?v=1.5.11"></script>
+<script type="module" src="js/main.js?v=1.6.0"></script>
 </body>
 </html>

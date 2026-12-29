@@ -15,15 +15,16 @@ Explore Hong Kong on a map that combines historic survey maps, town plans, and a
 3. Under **Base map**, choose a background: LandsD Basemap, LandsD Imagery, Esri World Topo, Esri World Imagery, or None (overlays only).
 4. Under **Overlays · hkgeotiles.app (WMTS)**, expand a group and check one or more historic maps or aerial photographs. Use global opacity, per-layer controls, ordering, and **All layers off**. Select **Refresh** to sync the available WMTS layers.
 5. Use **Measure** for geodesic distance or area, **Bookmarks** for saved views, and **Share** to copy a URL containing the current extent, basemap, and overlays. Use **Fullscreen** in the title bar to zoom the viewer to the full screen; select it again, or press Escape, to leave.
-6. To add CSDI data, use **CSDI WFS**:
-   - **Search** ranks WFS datasets by English or Chinese title, department, and keyword. Use the department filter to narrow the results, or choose **Departments** to browse by data provider.
+6. Use the **WFS** tab to browse the live HKGeoTiles WFS catalog. Select **Refresh** to update the catalog, then check a layer to load its features. Selected WFS layers show loading controls and use distinct colors and symbols.
+7. Use the separate **CSDI** tab to browse government WFS data:
+   - **Search** ranks datasets by English or Chinese title, department, and keyword. Use the department filter to narrow the results, or choose **Departments** to browse by data provider.
    - Select **Show layers** on a dataset, then check the WFS layer you want to display. Use the result-page controls to browse more search results.
-   - In **Selected CSDI layers**, pause or resume loading, remove a layer, or select **Refresh data** to fetch it again.
-7. Click a CSDI feature on the map to inspect its attributes. The department legend explains the colors and symbols used for selected WFS layers.
+   - In **Selected WFS layers**, pause or resume loading, remove a layer, or select **Refresh data** to fetch it again.
+8. Click a WFS feature on the map to inspect its attributes. The WFS layer legend explains the colors and symbols used for selected layers.
 
 Use **English / 中文** in the title bar to switch the interface language. The choice is saved on this device.
 
-On mobile and tablet, zoom `+` / `−` controls stay at the top-right. Location, measurement, bookmarks, and sharing are arranged in a touch-sized tool rail below them. Use the **Base maps**, **WMTS**, and **CSDI WFS** bottom tabs to switch between layer controls.
+On mobile and tablet, zoom `+` / `−` controls stay at the top-right. Location, measurement, bookmarks, and sharing are arranged in a touch-sized tool rail below them. Use the **Base maps**, **WMTS**, **WFS**, and **CSDI** bottom tabs to switch between layer controls.
 
 ## How it works
 
