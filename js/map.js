@@ -9,17 +9,24 @@ function mapToHk80(coordinate){return HKCoords.wgs84ToHk80(ol.proj.toLonLat(coor
 var HK_CENTER = ol.proj.fromLonLat([114.1694, 22.3193]);
 
 // ---------- Base maps ----------
+// LandsD's /WGS84/ XYZ endpoints serve Web Mercator (EPSG:3857) slippy tiles,
+// matching HKGeoTiles WMTS (GoogleMapsCompatible) and Esri XYZ.
+var MAP_CRS = 'EPSG:3857';
 var basemaps = [
   { id:'landsd', name:'LandsD Basemap', src:function(){ return new ol.source.XYZ({
+      projection:MAP_CRS,
       url:'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/basemap/WGS84/{z}/{x}/{y}.png',
       maxZoom:20, attributions:'\u00A9 Lands Department, HKSAR Government' });} },
   { id:'landsd-img', name:'LandsD Imagery', src:function(){ return new ol.source.XYZ({
+      projection:MAP_CRS,
       url:'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/imagery/WGS84/{z}/{x}/{y}.png',
       maxZoom:20, attributions:'\u00A9 Lands Department, HKSAR Government' });} },
   { id:'esri-topo', name:'Esri World Topo', src:function(){ return new ol.source.XYZ({
+      projection:MAP_CRS,
       url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
       maxZoom:19, attributions:'Tiles \u00A9 Esri \u2014 Source: Esri, USGS, NOAA' });} },
   { id:'esri', name:'Esri World Imagery', src:function(){ return new ol.source.XYZ({
+      projection:MAP_CRS,
       url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       maxZoom:19, attributions:'Tiles \u00A9 Esri \u2014 Source: Esri, Maxar, Earthstar Geographics' });} },
   { id:'none', name:'None (overlays only)', src:null }
@@ -113,6 +120,7 @@ var landsdLabelButtons = Array.from(document.querySelectorAll('[data-landsd-labe
 var landsdLabelLayers = ['en','tc'].map(function(language){
   return new ol.layer.Tile({
     source: new ol.source.XYZ({
+      projection: MAP_CRS,
       url: 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/'+language+'/WGS84/{z}/{x}/{y}.png',
       maxZoom: 20,
       attributions: '\u00A9 Lands Department, HKSAR Government'
@@ -180,11 +188,12 @@ var map = new ol.Map({
   target: 'map',
   layers: baseLayers.concat(landsdLabelLayers, overlayLayers),
   view: new ol.View({
+    projection: MAP_CRS,
     center: HK_CENTER,
     zoom: 11,
     minZoom: 8,
     maxZoom: 22,
-    extent: ol.proj.transformExtent([111.5, 20.9, 116.8, 23.9], 'EPSG:4326', 'EPSG:3857')
+    extent: ol.proj.transformExtent([111.5, 20.9, 116.8, 23.9], 'EPSG:4326', MAP_CRS)
   }),
   controls: ol.control.defaults.defaults().extend([
     new ol.control.ScaleLine({units:'metric'})

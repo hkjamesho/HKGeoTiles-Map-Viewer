@@ -198,7 +198,7 @@ function redrawGrid(){
   gridSource.clear();gridLayer.setVisible(gridMode!=='off');
   if(gridMode==='off')return;
   var size=map.getSize();if(!size||size[0]<=0||size[1]<=0)return;
-  var extent=map.getView().calculateExtent(size),lonlatExtent=ol.proj.transformExtent(extent,'EPSG:3857','EPSG:4326'),west=lonlatExtent[0],south=lonlatExtent[1],east=lonlatExtent[2],north=lonlatExtent[3],spacing=gridSpacing();
+  var view=map.getView(),extent=view.calculateExtent(size),lonlatExtent=ol.proj.transformExtent(extent,view.getProjection(),'EPSG:4326'),west=lonlatExtent[0],south=lonlatExtent[1],east=lonlatExtent[2],north=lonlatExtent[3],spacing=gridSpacing();
 
   if(gridMode==='mgrs'){
     drawUtmZone(49,west,south,Math.min(east,114),north,spacing);
