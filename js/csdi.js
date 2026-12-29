@@ -89,6 +89,15 @@ function wfsOutputFormat(url){
   }catch(e){}
   return 'application/json';
 }
+function wfsRequestUrl(url){
+  try{
+    var u=new URL(url);
+    if(u.hostname==='hkgeotiles.app'&&u.pathname==='/wfs'&&(location.protocol==='https:'||location.hostname.endsWith('.railway.app'))){
+      var proxy=new URL('/proxy/hkgeotiles-wfs',location.origin);proxy.search=u.search;return proxy.toString();
+    }
+  }catch(e){}
+  return url;
+}
 // Cache each WFS batch and its checkpoint together in IndexedDB.
 // A cache expires 7 days after its first download, not after each access.
 var WFS_CACHE_TTL=7*24*60*60*1000,cacheDbPromise=null;
@@ -155,7 +164,7 @@ async function fetchWfsTotal(item,signal){
   if(signal.aborted){clearTimeout(timer);throw new DOMException('Aborted','AbortError');}signal.addEventListener('abort',abort,{once:true});
   try{
     var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,srsName:'EPSG:4326',bbox:HK_WFS_BBOX,resultType:'hits'};
-    Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});var res=await fetch(u.toString(),{signal:controller.signal});if(!res.ok)throw new Error('Count HTTP '+res.status);
+    Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});var res=await fetch(wfsRequestUrl(u.toString()),{signal:controller.signal});if(!res.ok)throw new Error('Count HTTP '+res.status);
     var body=await res.text(),value=null;
     if(body.trim().charAt(0)==='{'){var json=JSON.parse(body);value=json.numberMatched;}
     else{var xml=new DOMParser().parseFromString(body,'application/xml'),root=xml.documentElement;if(root.localName!=='FeatureCollection')throw new Error('No WFS hit count');value=root.getAttribute('numberMatched')||root.getAttribute('numberOfFeatures');}
@@ -320,7 +329,7 @@ async function loadWfs(item,key){
       setItemStatus(item,'status-loading',{count:true,note:true});showSelected();
       var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,outputFormat:wfsOutputFormat(item.url),srsName:'EPSG:4326',bbox:HK_WFS_BBOX,count:String(pageSize),resultType:'results',startIndex:String(item.nextIndex)};
       Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});
-      var data=await fetchWfsPage(u.toString(),controller.signal);
+      var data=await fetchWfsPage(wfsRequestUrl(u.toString()),controller.signal);
       if(item.controller!==controller||csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
       var raw=data.features;
       if(!raw.length){
@@ -388,7 +397,7 @@ async function loadWfsTiles(item,key,controller,gen,pageSize){
       var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,outputFormat:wfsOutputFormat(item.url),srsName:'EPSG:4326',bbox:bbox,count:String(pageSize),resultType:'results',startIndex:String(start)};
       Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});
       var data;
-      try{data=await fetchWfsPage(u.toString(),controller.signal);}
+      try{data=await fetchWfsPage(wfsRequestUrl(u.toString()),controller.signal);}
       catch(err){if(err.name==='AbortError')throw err;console.warn('CSDI WFS map area unavailable:',err);deferred.add(tile);consecutiveFailures++;break;}
       if(item.controller!==controller||csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
       var raw=data.features;
@@ -434,7 +443,7 @@ async function downloadWfsGeoJson(url,name,title,button){
     while(true){
       var u=new URL(url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:name,outputFormat:wfsOutputFormat(url),srsName:'EPSG:4326',bbox:HK_WFS_BBOX,count:String(pageSize),startIndex:String(startIndex)};
       Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});
-      var data=await fetchWfsPage(u.toString(),new AbortController().signal),raw=data.features;
+      var data=await fetchWfsPage(wfsRequestUrl(u.toString()),new AbortController().signal),raw=data.features;
       if(!raw.length)break;
       var pageKey=featureIdOf(raw[0]);if(seenPages.has(pageKey))break;
       seenPages.add(pageKey);features.push.apply(features,raw);startIndex+=raw.length;

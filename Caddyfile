@@ -1,5 +1,13 @@
 :3000 {
 	root * /srv
+
+	handle /proxy/hkgeotiles-wfs {
+		rewrite * /wfs
+		reverse_proxy https://hkgeotiles.app {
+			header_up Host hkgeotiles.app
+		}
+	}
+
 	file_server
 
 	header {
