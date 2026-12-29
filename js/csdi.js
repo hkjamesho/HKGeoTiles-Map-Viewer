@@ -13,6 +13,7 @@ var HK_WFS_BBOX = '22.1,113.75,22.6,114.55'; // WFS 2.0 EPSG:4326: latitude, lon
 var HK_LAT0=22.1,HK_LON0=113.75,HK_LAT1=22.6,HK_LON1=114.55,TILE_DEG=0.05;
 var HK_TILE_ROWS=Math.ceil((HK_LAT1-HK_LAT0)/TILE_DEG),HK_TILE_COLS=Math.ceil((HK_LON1-HK_LON0)/TILE_DEG),HK_TILE_COUNT=HK_TILE_ROWS*HK_TILE_COLS;
 var LARGE_WFS_THRESHOLD=20000,WFS_PAGE_SIZE=1000,LARGE_PAGE_DELAY_MS=250,MAX_AUTO_RETRY_ROUNDS=20;
+var MIN_RETRY_PAGE_SIZE=200,MAX_REPEAT_RECOVERY=6,NO_PROGRESS_TIMEOUT_MS=8*60*1000;
 var csdiResults = document.getElementById('csdi-results');
 var csdiStatus = document.getElementById('csdi-search-status');
 var selectedBox = document.getElementById('csdi-selected-box');
@@ -303,6 +304,11 @@ async function writeCache(item,chunk,indexRec){
 }
 function cacheChoiceStatus(item){setItemStatus(item,'status-cache-choice',{count:true,usage:item.storageNote||t('storage-unavailable')});}
 function abortableDelay(signal,ms){return new Promise(function(resolve,reject){if(signal&&signal.aborted){reject(new DOMException('Aborted','AbortError'));return;}var t=setTimeout(function(){if(signal)signal.removeEventListener('abort',onAbort);resolve();},ms);function onAbort(){clearTimeout(t);reject(new DOMException('Aborted','AbortError'));}if(signal)signal.addEventListener('abort',onAbort,{once:true});});}
+function reduceRetryPageSize(size){return Math.max(MIN_RETRY_PAGE_SIZE,Math.floor(size/2));}
+function relaxRetryPageSize(size){
+  if(size>=WFS_PAGE_SIZE)return WFS_PAGE_SIZE;
+  return Math.min(WFS_PAGE_SIZE,size<500?size*2:Math.round(size*1.5));
+}
 function waitUntilOnline(signal){
   if(typeof navigator==='undefined'||navigator.onLine!==false)return Promise.resolve();
   return new Promise(function(resolve,reject){
@@ -686,7 +692,7 @@ function addCsdi(url,name,title,dataset,department){
 }
 async function loadWfs(item,key){
   if(item.controller||item.complete||item.blocked)return;
-  var pageSize=WFS_PAGE_SIZE,controller=new AbortController(),gen=item.generation||0;item.controller=controller;item.pauseRequested=false;
+  var pageSize=WFS_PAGE_SIZE,pageSizeDynamic=pageSize,controller=new AbortController(),gen=item.generation||0;item.controller=controller;item.pauseRequested=false;
   setItemStatus(item,'status-checking-saved');showSelected();
   try{
     if(!item.cacheChecked){
@@ -780,24 +786,28 @@ async function loadWfs(item,key){
       item.restoring=false;
       item.cacheChecked=true;
     }
-    var consecutiveFailures=0,cleanPages=0,pageDelay=LARGE_PAGE_DELAY_MS;
+    var consecutiveFailures=0,cleanPages=0,pageDelay=LARGE_PAGE_DELAY_MS,repeatRecoveries=0;
+    var noProgressSince=Date.now();
     while(true){
       if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
+      if(Date.now()-noProgressSince>NO_PROGRESS_TIMEOUT_MS)throw new Error('WFS loading made no progress for over '+Math.round(NO_PROGRESS_TIMEOUT_MS/60000)+' minutes');
       if(!item.countChecked){
         setItemStatus(item,'status-checking-total',{note:true});showSelected();
         item.total=await fetchWfsTotal(item,controller.signal);item.countChecked=true;
         if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}
       }
       setItemStatus(item,'status-loading',{count:true,note:true});showSelected();
-      var data;
+      var data,requestedPageSize=pageSizeDynamic;
       try{
-        data=await fetchDataPage(item,item.nextIndex,pageSize,controller.signal);
+        data=await fetchDataPage(item,item.nextIndex,requestedPageSize,controller.signal);
         consecutiveFailures=0;cleanPages++;
         if(cleanPages>=5&&pageDelay>LARGE_PAGE_DELAY_MS)pageDelay=Math.max(LARGE_PAGE_DELAY_MS,Math.round(pageDelay*0.8));
+        if(cleanPages>=3&&pageSizeDynamic<WFS_PAGE_SIZE)pageSizeDynamic=relaxRetryPageSize(pageSizeDynamic);
       }catch(pageErr){
         if(pageErr.name==='AbortError')throw pageErr;
         consecutiveFailures++;cleanPages=0;
         if(consecutiveFailures>MAX_AUTO_RETRY_ROUNDS)throw pageErr;
+        if(consecutiveFailures>=2)pageSizeDynamic=reduceRetryPageSize(pageSizeDynamic);
         pageDelay=Math.min(2000,Math.max(600,Math.round(pageDelay*1.5)));
         var waitMs=Math.min(60000,4000*Math.pow(2,Math.min(consecutiveFailures-1,4)))+Math.floor(Math.random()*1000);
         setItemStatus(item,'status-retrying',{count:true,note:true,seconds:Math.ceil(waitMs/1000),attempt:consecutiveFailures});showSelected();
@@ -813,7 +823,21 @@ async function loadWfs(item,key){
         item.complete=true;if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}if(item.renderMode==='viewport')renderViewport(item);break;
       }
       var firstKey=featureIdOf(raw[0],item.oidField);
-      if(item.seenPages.has(firstKey)){item.blocked=true;setItemStatus(item,'status-repeated',{count:true,note:true});return;}
+      if(item.seenPages.has(firstKey)){
+        repeatRecoveries++;consecutiveFailures++;cleanPages=0;
+        if(repeatRecoveries<=MAX_REPEAT_RECOVERY&&consecutiveFailures<=MAX_AUTO_RETRY_ROUNDS){
+          pageSizeDynamic=reduceRetryPageSize(pageSizeDynamic);
+          pageDelay=Math.min(2000,Math.max(600,Math.round(pageDelay*1.4)));
+          var repeatWait=Math.min(60000,5000*Math.pow(2,Math.min(repeatRecoveries-1,4)))+Math.floor(Math.random()*1200);
+          setItemStatus(item,'status-retrying',{count:true,note:true,seconds:Math.ceil(repeatWait/1000),attempt:consecutiveFailures});showSelected();
+          console.warn('CSDI WFS repeated page at offset '+item.nextIndex+'; retrying with smaller page size ('+pageSizeDynamic+').');
+          await waitUntilOnline(controller.signal);
+          await abortableDelay(controller.signal,repeatWait);
+          continue;
+        }
+        item.blocked=true;setItemStatus(item,'status-repeated',{count:true,note:true});return;
+      }
+      repeatRecoveries=0;
       var start=item.nextIndex,large=item.mode!=='tiles'&&((Number.isInteger(item.total)&&item.total>LARGE_WFS_THRESHOLD)||item.loaded+raw.length>LARGE_WFS_THRESHOLD);
       var features=large?null:new ol.format.GeoJSON().readFeatures(data,{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
       var indexRec=buildChunkIndex(start,raw);
@@ -821,8 +845,9 @@ async function loadWfs(item,key){
       if(!await writeCache(item,{start:start,features:raw},indexRec)){item.seenPages.delete(firstKey);item.loaded-=raw.length;item.nextIndex=start;cacheChoiceStatus(item);return;}
       if(csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
       rememberChunk(item,start,raw);appendChunkIndex(item,indexRec);
+      noProgressSince=Date.now();
       publishFeatures(item,features,raw,start,true);setItemStatus(item,'status-loading',{count:true,note:true});showSelected();
-      if(raw.length<pageSize){
+      if(raw.length<requestedPageSize){
         if(item.total!==null&&item.loaded<item.total){item.blocked=true;setItemStatus(item,'status-incomplete',{note:true});return;}
         item.complete=true;if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}if(item.renderMode==='viewport')renderViewport(item);break;
       }
@@ -857,7 +882,7 @@ function visibleTileKeys(){
 }
 // Load a large layer one viewport tile at a time and checkpoint every page.
 async function loadWfsTiles(item,key,controller,gen,pageSize){
-  var deferred=new Set(),consecutiveFailures=0;
+  var deferred=new Set(),deferredStreak=0;
   while(true){
     if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
     if(item.tiles.size>=HK_TILE_COUNT){
@@ -869,15 +894,25 @@ async function loadWfsTiles(item,key,controller,gen,pageSize){
     if(!pending.length){
       setItemStatus(item,deferred.size?'status-areas-failed':'status-viewed',{count:true,note:true});showSelected();return;
     }
-    var tile=pending[0],bbox=tileBbox(tile),start=item.tileProgress.get(tile)||0,seen=new Set();
+    var tile=pending[0],bbox=tileBbox(tile),start=item.tileProgress.get(tile)||0,seen=new Set(),tileFailures=0,tilePageSize=pageSize;
     while(true){
       if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
       setItemStatus(item,'status-loading-area',{count:true,note:true});showSelected();
-      var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,outputFormat:wfsOutputFormat(item.url),srsName:'EPSG:4326',bbox:bbox,count:String(pageSize),resultType:'results',startIndex:String(start)};
+      var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,outputFormat:wfsOutputFormat(item.url),srsName:'EPSG:4326',bbox:bbox,count:String(tilePageSize),resultType:'results',startIndex:String(start)};
       Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});
       var data;
-      try{data=await fetchWfsPage(wfsRequestUrl(u.toString()),controller.signal);}
-      catch(err){if(err.name==='AbortError')throw err;console.warn('CSDI WFS map area unavailable:',err);deferred.add(tile);consecutiveFailures++;break;}
+      try{data=await fetchWfsPage(wfsRequestUrl(u.toString()),controller.signal);tileFailures=0;}
+      catch(err){
+        if(err.name==='AbortError')throw err;
+        tileFailures++;
+        if(tileFailures>=MAX_REPEAT_RECOVERY){console.warn('CSDI WFS map area deferred after retries:',err);deferred.add(tile);break;}
+        tilePageSize=reduceRetryPageSize(tilePageSize);
+        var tileWait=Math.min(45000,3000*Math.pow(2,Math.min(tileFailures-1,4)))+Math.floor(Math.random()*900);
+        setItemStatus(item,'status-retrying',{count:true,note:true,seconds:Math.ceil(tileWait/1000),attempt:tileFailures});showSelected();
+        await waitUntilOnline(controller.signal);
+        await abortableDelay(controller.signal,tileWait);
+        continue;
+      }
       if(item.controller!==controller||csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
       var raw=data.features;
       if(!raw.length)break;
@@ -895,14 +930,16 @@ async function loadWfsTiles(item,key,controller,gen,pageSize){
       if(!await writeCache(item,{start:batchKey,features:fresh,nextIndex:start})){cacheChoiceStatus(item);return;}
       if(csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
       setItemStatus(item,'status-loading-area',{count:true,note:true});showSelected();
-      if(raw.length<pageSize)break;
+      if(raw.length<tilePageSize)break;
+      if(tilePageSize<pageSize)tilePageSize=relaxRetryPageSize(tilePageSize);
       await new Promise(function(resolve){setTimeout(resolve,0);});
     }
     if(deferred.has(tile)){
-      if(consecutiveFailures>=3){setItemStatus(item,'status-areas-failed',{count:true,note:true});showSelected();return;}
+      deferredStreak++;
+      if(deferredStreak>=MAX_REPEAT_RECOVERY){setItemStatus(item,'status-areas-failed',{count:true,note:true});showSelected();return;}
       continue;
     }
-    consecutiveFailures=0;item.tiles.add(tile);
+    deferredStreak=0;item.tiles.add(tile);
     if(!await writeCache(item,null)){cacheChoiceStatus(item);return;}
     if(csdiState.selected.get(key)!==item||(item.generation||0)!==gen)return;
     setItemStatus(item,'status-loading-area',{count:true,note:true});showSelected();
@@ -952,17 +989,19 @@ async function downloadWfsGeoJson(url,name,title,button){
         await new Promise(function(resolve){setTimeout(resolve,0);});
       }
     }else{
-      var dlFailures=0,dlDelay=LARGE_PAGE_DELAY_MS;
+      var dlFailures=0,dlDelay=LARGE_PAGE_DELAY_MS,dlPageSize=pageSize,dlRepeatRecoveries=0;
       while(true){
         downloadItem.loaded=featureCount;
         if(!downloadItem.countChecked){expectedTotal=await fetchWfsTotal(downloadItem,controller.signal);downloadItem.countChecked=true;}
-        var data;
+        var data,requestedDownloadPageSize=dlPageSize;
         try{
-          data=await fetchDataPage(downloadItem,startIndex,pageSize,controller.signal);
+          data=await fetchDataPage(downloadItem,startIndex,requestedDownloadPageSize,controller.signal);
           dlFailures=0;
+          if(dlPageSize<WFS_PAGE_SIZE)dlPageSize=relaxRetryPageSize(dlPageSize);
         }catch(dlErr){
           if(dlErr.name==='AbortError')throw dlErr;
           dlFailures++;if(dlFailures>MAX_AUTO_RETRY_ROUNDS)throw dlErr;
+          if(dlFailures>=2)dlPageSize=reduceRetryPageSize(dlPageSize);
           dlDelay=Math.min(2000,Math.max(600,Math.round(dlDelay*1.5)));
           var dlWait=Math.min(60000,4000*Math.pow(2,Math.min(dlFailures-1,4)))+Math.floor(Math.random()*1000);
           button.title=t('status-retrying',{seconds:Math.ceil(dlWait/1000),attempt:dlFailures,count:featureCount.toLocaleString(),note:''});button.setAttribute('aria-label',button.title);
@@ -973,12 +1012,25 @@ async function downloadWfsGeoJson(url,name,title,button){
         }
         var raw=data.features;
         if(!raw.length)break;
-        var pageKey=featureIdOf(raw[0],downloadItem.oidField);if(seenPages.has(pageKey))throw new Error('Repeated WFS page at offset '+startIndex);
+        var pageKey=featureIdOf(raw[0],downloadItem.oidField);
+        if(seenPages.has(pageKey)){
+          dlRepeatRecoveries++;dlFailures++;
+          if(dlRepeatRecoveries<=MAX_REPEAT_RECOVERY&&dlFailures<=MAX_AUTO_RETRY_ROUNDS){
+            dlPageSize=reduceRetryPageSize(dlPageSize);
+            var repeatedWait=Math.min(60000,5000*Math.pow(2,Math.min(dlRepeatRecoveries-1,4)))+Math.floor(Math.random()*1200);
+            button.title=t('status-retrying',{seconds:Math.ceil(repeatedWait/1000),attempt:dlFailures,count:featureCount.toLocaleString(),note:''});button.setAttribute('aria-label',button.title);
+            await waitUntilOnline(controller.signal);
+            await abortableDelay(controller.signal,repeatedWait);
+            continue;
+          }
+          throw new Error('Repeated WFS page at offset '+startIndex);
+        }
+        dlRepeatRecoveries=0;
         seenPages.add(pageKey);
         var encoded=[];for(var fi=0;fi<raw.length;fi++)encoded.push((first?'':',')+JSON.stringify(raw[fi])),first=false;
         await writePart(encoded.join(''));featureCount+=raw.length;startIndex+=raw.length;
         button.title=t('status-loading',{loaded:featureCount.toLocaleString(),total:Number.isInteger(expectedTotal)?expectedTotal.toLocaleString():featureCount.toLocaleString(),note:''});button.setAttribute('aria-label',button.title);
-        if(raw.length<pageSize)break;
+        if(raw.length<requestedDownloadPageSize)break;
         if(expectedTotal!==null&&featureCount>expectedTotal)throw new Error('Feature count exceeded reported total');
         await abortableDelay(controller.signal,(isCsdiWfsUrl(url)&&((expectedTotal!==null&&expectedTotal>LARGE_WFS_THRESHOLD)||featureCount>=WFS_PAGE_SIZE*5))?dlDelay:0);
       }
