@@ -59,6 +59,18 @@ function syncLegendForViewport(){mapLegend.open=!compactMapMedia.matches;}
 listenMedia(compactMapMedia,syncLegendForViewport);syncLegendForViewport();
 
 var controlsToggle=document.getElementById('tool-search-toggle');
+var zoomLevelElement=document.getElementById('map-zoom-level');
+function attachZoomLevel(){
+  var zoomControl=document.querySelector('#map .ol-zoom'),zoomOut=zoomControl&&zoomControl.querySelector('.ol-zoom-out');
+  if(zoomOut&&zoomLevelElement.parentElement!==zoomControl)zoomOut.before(zoomLevelElement);
+}
+function updateZoomLevel(){
+  var zoom=map.getView().getZoom();if(!Number.isFinite(zoom))return;
+  var level=(Math.round(zoom*10)/10).toFixed(zoom%1?1:0);
+  zoomLevelElement.textContent='Z '+level;zoomLevelElement.title=t('zoom-level',{level:level});zoomLevelElement.setAttribute('aria-label',zoomLevelElement.title);
+}
+attachZoomLevel();requestAnimationFrame(attachZoomLevel);
+map.getView().on('change:resolution',updateZoomLevel);updateZoomLevel();onLanguageChange(updateZoomLevel);
 function setMapControlsVisible(visible){
   document.body.classList.toggle('map-controls-hidden',!visible);controlsToggle.setAttribute('aria-expanded',String(visible));controlsToggle.setAttribute('aria-pressed',String(visible));
   var key=visible?'hide-map-controls':'show-map-controls';controlsToggle.title=t(key);controlsToggle.setAttribute('aria-label',controlsToggle.title);controlsToggle.dataset.i18nTitle=key;controlsToggle.dataset.i18nAria=key;

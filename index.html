@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="HK GeoTiles">
-<title>HK GeoTiles — CSDI WFS Map Viewer v1.7.0</title>
+<title>HK GeoTiles — CSDI WFS Map Viewer v1.7.1</title>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/hkgeotiles-icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -233,6 +233,9 @@
   .tool-icon:focus-visible,.tool-chip:focus-visible,.map-search input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   .map-tools{position:absolute;right:8px;bottom:8px;z-index:25;display:grid;grid-template-columns:36px;gap:6px}
   .map-tools .tool-icon{box-shadow:0 1px 4px rgba(0,0,0,.12)}
+  .map-zoom-level{position:absolute;right:52px;bottom:12px;z-index:24;min-width:52px;padding:5px 8px;border:1px solid var(--border);border-radius:5px;background:color-mix(in srgb,var(--canvas) 94%,transparent);box-shadow:0 1px 5px rgba(0,0,0,.12);color:var(--text);font:600 11px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;text-align:center;font-variant-numeric:tabular-nums;pointer-events:none}
+    .map-zoom-level{position:static;display:grid;place-items:center;width:40px;min-width:40px;height:26px;margin:2px auto;padding:0 2px;border:1px solid var(--border);border-radius:4px;background:var(--canvas);box-shadow:0 1px 3px rgba(0,0,0,.1);color:var(--text);font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;text-align:center;font-variant-numeric:tabular-nums;pointer-events:none}
+  html[data-theme="dark"] .map-zoom-level{background:color-mix(in srgb,var(--canvas) 92%,transparent)}
   body.map-controls-hidden #map-search,
   body.map-controls-hidden #location-status,
   body.map-controls-hidden #coords,
@@ -241,7 +244,8 @@
   body.map-controls-hidden .map-crosshair,
   body.map-controls-hidden .map-panel,
   body.map-controls-hidden #map .ol-control,
-  body.map-controls-hidden #map .ol-scale-line{display:none !important}
+  body.map-controls-hidden #map .ol-scale-line,
+  body.map-controls-hidden #map-zoom-level{display:none !important}
   body.map-controls-hidden #map-tools > :not(#tool-search-toggle){display:none}
   #tool-search-toggle[aria-pressed="false"]{color:var(--accent);border-color:var(--accent)}
   @media (max-width:760px){
@@ -287,7 +291,7 @@
     #map .ol-zoom{top:8px;right:8px;left:auto}
     #map .ol-zoom button{width:42px;height:42px;font-size:24px}
     .map-search{left:8px;width:min(360px,calc(100% - 66px))}
-    .map-tools{top:104px;right:8px;bottom:auto;grid-template-columns:44px;gap:6px}
+    .map-tools{top:190px;right:8px;bottom:auto;grid-template-columns:44px;gap:6px}
     .map-tools .tool-icon{width:44px;height:44px;min-width:44px}
     .location-status{top:306px;right:56px;bottom:auto}
     .map-panel{right:56px}
@@ -339,7 +343,7 @@
   <header>
     <img class="brand-logo" src="assets/Hkgeotiles-logo-preview_(1).png" alt="香港圖磚 original red seal logo" width="40" height="40">
     <div class="brand-copy">
-      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.7.0</span></h1>
+      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.7.1</span></h1>
       <p data-i18n="subtitle">Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
     </div>
     <div class="header-controls">
@@ -470,6 +474,7 @@
       </p>
     </aside>
     <div id="map"></div>
+    <div id="map-zoom-level" class="map-zoom-level" aria-label="Zoom level 11" title="Zoom level 11">Z 11</div>
     <div id="geojson-drop-overlay" data-i18n="local-drop-map" hidden>Drop GeoJSON files to add them to the map</div>
     <form id="map-search" class="map-search" role="search">
       <input id="map-search-input" type="search" data-i18n-aria="search-place" aria-label="Search place or coordinates" data-i18n-placeholder="search-placeholder" placeholder="Place, lat lon, MGRS, HK1980, HKGCode">
@@ -570,6 +575,6 @@
 <script src="https://cdn.jsdelivr.net/npm/proj4@2.23.1/dist/proj4.js" integrity="sha384-w52ORsRFXqv0izs2YugQ9RUa3Fl356ip1SNnZK9QWpYxelnL1CM5VHysCWW2wvQZ" crossorigin="anonymous"></script>
 <script src="js/hkcoords.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mgrs@2.0.0/dist/mgrs.min.js" integrity="sha384-wfxqph3QmcjpMRUBghNCcBu34WRkMJlOb2RUJ+dKsRhGZykXluuPJclupj0XHqu/" crossorigin="anonymous"></script>
-<script type="module" src="js/main.js?v=1.7.0"></script>
+<script type="module" src="js/main.js?v=1.7.1"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 import { t, onLanguageChange } from './i18n.js';
 import { map, baseLayers, groups, activeLandsdLabelMode, syncLandsdLabels, renderGroups } from './map.js';
-import { createStandaloneMapHtml } from './map-export-document.js?v=1.7.0';
+import { createStandaloneMapHtml } from './map-export-document.js?v=1.7.1';
 
 var baseHost=document.getElementById('map-export-basemaps');
 var overlayHost=document.getElementById('map-export-overlays');
@@ -54,7 +54,7 @@ function exportConfig(){
     selectedBase:selectedBaseId(),labels:activeLandsdLabelMode(),
     bases:baseLayers.map(function(layer){
       var source=layer.getSource(),url=source?(source.getUrls&&source.getUrls()?source.getUrls()[0]:source.getUrl()):null,id=layer.get('baseId');
-      return {id:id,name:baseName(id),url:url,maxZoom:20};
+      return {id:id,name:baseName(id),url:url,maxZoom:id.indexOf('esri')===0?19:20};
     }),
     groups:groups.map(function(group){return {name:group.name,layers:group.layers.filter(function(row){return !!row[5]&&row[5].getVisible();}).map(function(row){return {id:row[0],title:row[1],minZoom:row[2],maxZoom:row[3],opacity:row[5].getOpacity(),visible:true};})};}).filter(function(group){return group.layers.length;})
   };
