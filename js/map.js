@@ -413,4 +413,4 @@ onLanguageChange(function(){
 });
 
 export { map, hk80ToMap, direct, fetchWithTimeout, mapToHk80, baseLayers, overlayLayers, renderGroups,
-  setLandsdLabelMode, activeLandsdLabelMode, syncLandsdLabels };
+  setLandsdLabelMode, activeLandsdLabelMode, syncLandsdLabels, groups };

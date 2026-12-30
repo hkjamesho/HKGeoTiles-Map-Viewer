@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="HK GeoTiles">
-<title>HK GeoTiles — CSDI WFS Map Viewer v1.6.11</title>
-<link rel="icon" type="image/png" sizes="32x32" href="assets/hkgeotiles-icon-32.png">
+<title>HK GeoTiles — CSDI WFS Map Viewer v1.7.0</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/hkgeotiles-icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script src="js/theme-init.js"></script>
@@ -68,7 +68,7 @@
   #panel h2:first-child{margin-top:0}
   .card{background:var(--canvas);border:1px solid var(--border);border-radius:8px;padding:8px 10px}
   .card + .card{margin-top:6px}
-  .sidebar-layer-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:sticky;top:-16px;z-index:5;margin:-16px -16px 16px;background:var(--canvas);border-bottom:1px solid var(--border);padding:6px}
+  .sidebar-layer-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:sticky;top:-16px;z-index:5;margin:-16px -16px 16px;background:var(--canvas);border-bottom:1px solid var(--border);padding:6px}
   .sidebar-layer-tabs button{min-width:0;height:46px;padding:4px 3px;border:0;border-right:1px solid var(--border);border-bottom:2px solid transparent;background:transparent;color:var(--secondary);font:600 10px/1.1 system-ui,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
   .sidebar-layer-tabs button:last-child{border-right:0}
   .sidebar-layer-tabs button:hover{background:var(--soft);color:var(--text)}
@@ -127,6 +127,15 @@
   .wfs-download:hover:not(:disabled){border-color:var(--accent);background:var(--canvas);color:var(--accent)}
   .wfs-download:disabled{opacity:.55;cursor:wait}
   .wfs-download:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+  .export-intro{font-size:12px;line-height:1.45;color:var(--secondary);margin:0 0 8px}
+  .export-basemaps{display:grid;gap:2px}
+  .export-overlays{display:grid;gap:5px;margin-top:8px}
+  .export-overlays details{border:1px solid var(--border);border-radius:6px;background:var(--canvas)}
+  .export-overlays summary{padding:7px 9px;cursor:pointer;font-size:12px;font-weight:600}
+  .export-overlay-list{display:grid;max-height:190px;overflow:auto;padding:2px 9px 8px}
+  .export-actions{display:grid;gap:7px;margin-top:10px}
+  .export-actions button{min-height:38px}
+  .export-status{min-height:1.4em;font-size:12px;line-height:1.4;color:var(--secondary)}
   .local-geojson-card{margin-bottom:8px}
   .local-geojson-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
   .local-geojson-load{width:100%;min-height:38px}
@@ -175,7 +184,8 @@
   body[data-mobile-panel="base"] .mobile-panel-section:not(#base-section),
   body[data-mobile-panel="wmts"] .mobile-panel-section:not(#wmts-section),
   body[data-mobile-panel="wfs"] .mobile-panel-section:not(#wfs-section),
-  body[data-mobile-panel="csdi"] .mobile-panel-section:not(#csdi-section){display:none}
+  body[data-mobile-panel="csdi"] .mobile-panel-section:not(#csdi-section),
+  body[data-mobile-panel="export"] .mobile-panel-section:not(#export-section){display:none}
   .mobile-panel-section h2:first-child{margin-top:0}
   .map-crosshair{position:absolute;left:50%;top:50%;z-index:15;width:32px;height:32px;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}
   .map-crosshair::before,.map-crosshair::after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(20,20,20,.45)}
@@ -329,7 +339,7 @@
   <header>
     <img class="brand-logo" src="assets/Hkgeotiles-logo-preview_(1).png" alt="香港圖磚 original red seal logo" width="40" height="40">
     <div class="brand-copy">
-      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.6.11</span></h1>
+      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.7.0</span></h1>
       <p data-i18n="subtitle">Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
     </div>
     <div class="header-controls">
@@ -357,6 +367,7 @@
         <button type="button" data-panel="wmts" aria-controls="wmts-section" aria-pressed="false"><span class="sidebar-tab-icon" aria-hidden="true">▧</span><span data-i18n="tab-overlays">Overlays</span></button>
         <button type="button" data-panel="wfs" aria-controls="wfs-section" aria-pressed="false"><span class="sidebar-tab-icon" aria-hidden="true">⌁</span><span data-i18n="tab-wfs">WFS</span></button>
         <button type="button" data-panel="csdi" aria-controls="csdi-section" aria-pressed="false"><span class="sidebar-tab-icon" aria-hidden="true">◈</span><span data-i18n="tab-csdi">CSDI</span></button>
+        <button type="button" data-panel="export" aria-controls="export-section" aria-pressed="false"><span class="sidebar-tab-icon" aria-hidden="true">⇩</span><span data-i18n="map-export">Export</span></button>
       </nav>
       <section id="base-section" class="mobile-panel-section">
       <h2 data-i18n="base-map">Base map</h2>
@@ -435,6 +446,23 @@
           <div id="csdi-dept-results"></div>
         </div>
       </div>
+      </section>
+      <section id="export-section" class="mobile-panel-section">
+        <h2 class="bilingual-title"><span lang="zh-Hant">地圖匯出</span><span lang="en">Map Export</span></h2>
+        <p class="export-intro bilingual-title"><span lang="zh-Hant">選擇底圖及疊加圖層，再匯出可獨立開啟的 HTML 地圖。</span><span lang="en">Choose a base map and overlays, then export a standalone HTML map.</span></p>
+        <h2 class="bilingual-title"><span lang="zh-Hant">底圖</span><span lang="en">Base Map</span></h2>
+        <div class="card export-basemaps" id="map-export-basemaps"></div>
+        <h2 class="bilingual-title"><span lang="zh-Hant">疊加圖層</span><span lang="en">Overlays</span></h2>
+        <div class="card export-actions" style="grid-template-columns:1fr 1fr">
+          <button class="csdi-btn" type="button" id="map-export-all" data-i18n="export-all">All</button>
+          <button class="csdi-btn" type="button" id="map-export-none" data-i18n="export-none">None</button>
+        </div>
+        <div class="export-overlays" id="map-export-overlays"></div>
+        <div class="card export-actions">
+          <button class="csdi-btn" type="button" id="map-export-download" data-i18n="export-html">Export HTML</button>
+          <p class="export-intro" data-i18n="export-network-note">Map tiles require an internet connection.</p>
+          <p class="export-status" id="map-export-status" role="status" aria-live="polite"></p>
+        </div>
       </section>
       <p style="font-size:12px;color:var(--secondary);line-height:1.5;margin-top:14px">
         <span data-i18n="footer-before">Tile layers served by</span> <a href="https://hkgeotiles.app" target="_blank" rel="noopener">hkgeotiles.app</a> <span data-i18n="footer-after">GeoServer (WMTS).</span>
@@ -519,6 +547,7 @@
       <button type="button" data-panel="wmts" aria-controls="panel" aria-pressed="false"><span class="mobile-tab-icon" aria-hidden="true">▧</span><span data-i18n="tab-overlays">Overlays</span></button>
       <button type="button" data-panel="wfs" aria-controls="panel" aria-pressed="false"><span class="mobile-tab-icon" aria-hidden="true">⌁</span><span data-i18n="tab-wfs">WFS</span></button>
       <button type="button" data-panel="csdi" aria-controls="panel" aria-pressed="false"><span class="mobile-tab-icon" aria-hidden="true">◈</span><span data-i18n="tab-csdi">CSDI</span></button>
+      <button type="button" data-panel="export" aria-controls="panel" aria-pressed="false"><span class="mobile-tab-icon" aria-hidden="true">⇩</span><span data-i18n="map-export">Export</span></button>
     </nav>
   </div>
   <dialog id="map-help-dialog" class="map-help" aria-labelledby="map-help-heading">
@@ -541,6 +570,6 @@
 <script src="https://cdn.jsdelivr.net/npm/proj4@2.23.1/dist/proj4.js" integrity="sha384-w52ORsRFXqv0izs2YugQ9RUa3Fl356ip1SNnZK9QWpYxelnL1CM5VHysCWW2wvQZ" crossorigin="anonymous"></script>
 <script src="js/hkcoords.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mgrs@2.0.0/dist/mgrs.min.js" integrity="sha384-wfxqph3QmcjpMRUBghNCcBu34WRkMJlOb2RUJ+dKsRhGZykXluuPJclupj0XHqu/" crossorigin="anonymous"></script>
-<script type="module" src="js/main.js?v=1.6.11"></script>
+<script type="module" src="js/main.js?v=1.7.0"></script>
 </body>
 </html>
