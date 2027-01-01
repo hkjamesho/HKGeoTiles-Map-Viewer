@@ -2,27 +2,74 @@ function safeJson(value){
   return JSON.stringify(value).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
 }
 function standaloneVectors(viewer,config,overlayById){
-  var panel=document.getElementById('layers'),format=new ol.format.GeoJSON(),records=new Map(),dbPromise=null,dragDepth=0;
-  var heading=document.createElement('h2');heading.textContent='WFS';panel.append(heading);
-  var wfsList=document.createElement('div');wfsList.id='export-wfs';panel.append(wfsList);
+  var panel=document.getElementById('layers'),format=new ol.format.GeoJSON(),records=new Map(),vectorLayers=[],dbPromise=null,dragDepth=0;
   function vectorStyle(style){
     var options={radius:7,fill:new ol.style.Fill({color:style.color}),stroke:new ol.style.Stroke({color:'#fff',width:2})},shape=style.shape||0;
     if(shape){options.points=shape===1?3:shape===4||shape===5?5:4;if(shape===3)options.angle=Math.PI/4;if(shape===5)options.radius2=3.2;}
     return new ol.style.Style({image:shape?new ol.style.RegularShape(options):new ol.style.Circle(options),stroke:new ol.style.Stroke({color:style.color,width:2.6,lineDash:style.lineDash||[]}),fill:new ol.style.Fill({color:style.fill})});
   }
-  function makeVector(data,style,visible){
-    var features=format.readFeatures(data,{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
-    var layer=new ol.layer.Vector({source:new ol.source.Vector({features:features}),style:vectorStyle(style),visible:visible!==false,zIndex:1000+records.size});viewer.addLayer(layer);return layer;
+  function makeVector(data,style,visible,title){
+    var features=format.readFeatures(data,{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'}),layer=new ol.layer.Vector({source:new ol.source.Vector({features:features}),style:vectorStyle(style),visible:visible!==false,zIndex:1000+records.size});
+    var label=title||'GeoJSON';layer.set('csdiWfsLabel',label);layer.set('exportVectorTitle',label);vectorLayers.push(layer);viewer.addLayer(layer);viewer.render();return layer;
   }
+  function addPopupValue(value,text){
+    var pattern=/https:\/\/[^\s<>"']+/g,match,last=0;
+    while((match=pattern.exec(text))){
+      var raw=match[0].replace(/[.,;:!?)\]]+$/,''),trail=match[0].slice(raw.length),href=null;
+      try{var parsed=new URL(raw);if(parsed.protocol==='https:')href=parsed.toString();}catch(error){}
+      if(!href)continue;
+      value.append(document.createTextNode(text.slice(last,match.index)));
+      var link=document.createElement('a');link.href=href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=raw;value.append(link);
+      if(trail)value.append(document.createTextNode(trail));last=match.index+match[0].length;
+    }
+    if(!last)value.textContent=text;else if(last<text.length)value.append(document.createTextNode(text.slice(last)));
+  }
+  function popupText(title,properties){
+    var section=document.createElement('section'),heading=document.createElement('h4'),content=document.createElement('dl'),count=0;
+    heading.textContent=title;section.append(heading);
+    Object.keys(properties||{}).forEach(function(key){
+      if(key==='geometry'||properties[key]===null||properties[key]===undefined)return;
+      var term=document.createElement('dt'),value=document.createElement('dd'),text;
+      term.textContent=key;
+      try{text=typeof properties[key]==='object'?JSON.stringify(properties[key]):String(properties[key]);}catch(error){text='[unavailable]';}
+      if(text.length>2000)text=text.slice(0,2000)+'…';addPopupValue(value,text);content.append(term,value);count++;
+    });
+    if(count)section.append(content);else{var empty=document.createElement('p');empty.textContent='No attributes';section.append(empty);}return section;
+  }
+  var popupElement=document.createElement('div');popupElement.id='feature-popup';popupElement.className='feature-popup';popupElement.setAttribute('role','dialog');popupElement.setAttribute('aria-label','Map feature information');popupElement.hidden=true;document.getElementById('map').append(popupElement);
+  var popupOverlay=new ol.Overlay({element:popupElement,positioning:'bottom-center',offset:[0,-8],stopEvent:true,autoPan:{animation:{duration:150}}});viewer.addOverlay(popupOverlay);
+  function closePopup(){popupElement.hidden=true;popupOverlay.setPosition(undefined);}
+  viewer.on('singleclick',function(event){
+    var hit=null;
+    viewer.forEachFeatureAtPixel(event.pixel,function(feature,layer){if(!hit){hit={feature:feature,layer:layer};return true;}}, {hitTolerance:12,layerFilter:function(layer){return layer.getVisible()&&!!layer.get('csdiWfsLabel');}});
+    if(!hit){
+      var coordinate=event.coordinate,resolution=viewer.getView().getResolution(),tolerance=(resolution||1)*12,bestDistance=Infinity;
+      vectorLayers.forEach(function(layer){
+        if(!layer.getVisible())return;
+        var source=layer.getSource(),feature=source.getClosestFeatureToCoordinate?source.getClosestFeatureToCoordinate(coordinate):null;
+        if(!feature||!feature.getGeometry())return;
+        var closest=feature.getGeometry().getClosestPoint(coordinate),distance=Math.hypot(closest[0]-coordinate[0],closest[1]-coordinate[1]);
+        if(distance<=tolerance&&distance<bestDistance){bestDistance=distance;hit={feature:feature,layer:layer};}
+      });
+    }
+    if(!hit){closePopup();return;}
+    popupElement.textContent='';var heading=document.createElement('h3'),close=document.createElement('button');
+    heading.textContent='Feature information';close.type='button';close.className='feature-popup-close';close.textContent='×';close.setAttribute('aria-label','Close feature information');close.addEventListener('click',closePopup);
+    popupElement.append(close,heading,popupText(hit.layer.get('csdiWfsLabel')||hit.layer.get('exportVectorTitle'),hit.feature.getProperties()));popupElement.hidden=false;popupOverlay.setPosition(event.coordinate);popupOverlay.panIntoView();
+  });
+  viewer.on('pointerdrag',closePopup);document.addEventListener('keydown',function(event){if(event.key==='Escape')closePopup();});
   function toggleRow(host,title,layer,onChange){
     var label=document.createElement('label');label.className='row';var box=document.createElement('input');box.type='checkbox';box.checked=layer.getVisible();var text=document.createElement('span');text.textContent=title;label.append(box,text);host.append(label);
     box.addEventListener('change',function(){layer.setVisible(box.checked);if(onChange)onChange(box.checked);});return box;
   }
-  (config.wfs||[]).forEach(function(item){
-    var layer=makeVector(item.data,item.style,item.visible);overlayById.set('wfs:'+item.id,layer);
-    toggleRow(wfsList,item.title+' ('+item.loaded+(item.complete?'':' / partial')+')',layer);
-  });
-  if(!(config.wfs||[]).length)heading.hidden=true;
+  var wfsLayers=config.wfs||[],wfsHeading=document.createElement('h2'),wfsList=document.createElement('div');
+  if(wfsLayers.length){
+    wfsHeading.textContent='WFS';panel.append(wfsHeading);wfsList.id='export-wfs';panel.append(wfsList);
+    wfsLayers.forEach(function(item){
+      var layer=makeVector(item.data,item.style,item.visible,item.title);overlayById.set('wfs:'+item.id,layer);
+      toggleRow(wfsList,item.title+' ('+item.loaded+(item.complete?'':' / partial')+')',layer);
+    });
+  }
   var localHeading=document.createElement('h2');localHeading.textContent='GeoJSON';panel.append(localHeading);
   var picker=document.createElement('input');picker.type='file';picker.accept='.geojson,.json,application/geo+json,application/json';picker.multiple=true;picker.hidden=true;panel.append(picker);
   var choose=document.createElement('button');choose.type='button';choose.textContent='Choose GeoJSON files';var actions=document.createElement('div');actions.className='actions';actions.append(choose);panel.append(actions);choose.addEventListener('click',function(){picker.click();});
@@ -48,7 +95,7 @@ function standaloneVectors(viewer,config,overlayById){
     if(records.has(record.id))return;
     var features=format.readFeatures(record.data,{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
     if(!features.length||features.every(function(feature){return !feature.getGeometry();}))throw new Error('No geometries');
-    var layer=makeVector(record.data,localStyle(record.name),record.visible);records.set(record.id,{record:record,layer:layer});
+    var layer=makeVector(record.data,localStyle(record.name),record.visible,record.name);records.set(record.id,{record:record,layer:layer});
     var row=document.createElement('div');list.append(row);toggleRow(row,record.name,layer,function(visible){record.visible=visible;persist(record).catch(storageError);});
     var buttons=document.createElement('div');buttons.className='actions';row.append(buttons);
     function button(text,title,handler){var control=document.createElement('button');control.type='button';control.textContent=text;control.title=title;control.setAttribute('aria-label',title+' '+record.name);control.addEventListener('click',handler);buttons.append(control);}
@@ -99,6 +146,7 @@ function createStandaloneMapHtml(config){
 #overlays:empty:after{content:"未選擇疊加圖層 / No overlays selected";display:block;padding:6px 0;font-size:12px;color:#6d706b}
 .panel-toggle{z-index:6;right:320px;left:auto}body.panel-closed #layers{display:none}body.panel-closed .panel-toggle{right:10px;left:auto}
 .zoom-level{position:static;display:grid;place-items:center;width:40px;min-width:40px;height:26px;margin:2px auto;padding:0 2px;border:1px solid #d7d9d5;border-radius:4px;background:#fff;box-shadow:0 1px 3px #0002;color:#252725;font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;text-align:center;font-variant-numeric:tabular-nums;pointer-events:none}
+.feature-popup{position:absolute;bottom:12px;left:-160px;width:320px;max-width:calc(100vw - 32px);max-height:min(45vh,360px);overflow:auto;background:#fffffff2;border:1px solid #cfd1cd;border-radius:8px;padding:12px;box-shadow:0 4px 16px #0003;color:#252725;font-size:13px;z-index:60}.feature-popup-close{float:right;border:0;background:transparent;font-size:20px;line-height:1;cursor:pointer;padding:0 4px;color:#6d706b}.feature-popup h3{font-size:14px;margin:0 24px 8px 0;overflow-wrap:anywhere}.feature-popup h4{font-size:13px;margin:12px 0 5px;overflow-wrap:anywhere}.feature-popup dl{display:grid;grid-template-columns:minmax(70px,40%) 1fr;gap:4px 8px;margin:0}.feature-popup dt{color:#6d706b;overflow-wrap:anywhere}.feature-popup dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.feature-popup p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}.feature-popup a{color:#9f151a}
 @media(max-width:700px){.map-title{top:10px;font-size:12px}#layers{top:58px;right:10px;left:auto;width:min(290px,calc(100vw - 60px));max-height:calc(100% - 68px);display:block;transform:none}body.panel-closed #layers{display:none;transform:none}body.panel-open #layers{transform:none}.panel-toggle{top:10px;right:10px;left:auto}body.panel-closed .panel-toggle{right:10px;left:auto}}
 </style><script src="https://cdn.jsdelivr.net/npm/ol@10.11.0/dist/ol.js"></script></head>
 <body><div id="app"><aside id="layers"><h1>地圖圖層 / Map Layers</h1><p class="note">調整底圖及疊加圖層 / Choose a base map and overlays</p><h2>底圖 / Base Map</h2><div id="basemaps"></div><h2>疊加圖層 / Overlays</h2><div class="actions"><button id="all" type="button">全部 / All</button><button id="none" type="button">無 / None</button></div><div id="overlays"></div><p class="network-note">載入地圖圖磚需要網絡連線。<br>Map tiles require an internet connection.</p></aside><main id="map-wrap"><button id="panel-toggle" class="panel-toggle" type="button" aria-controls="layers" aria-expanded="true" aria-label="Toggle layer controls">☷</button><div class="map-title">${config.title}</div><div id="map"></div><div id="zoom-level" class="zoom-level" aria-label="Zoom level">Z ${config.zoom}</div></main></div>

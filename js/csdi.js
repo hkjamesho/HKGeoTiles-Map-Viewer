@@ -675,19 +675,17 @@ function inspectOverviewAt(item,coordinate,resolution){
   if(count>5)return {count:count};
   return {count:count,load:function(){return Promise.all(matches.map(function(m){return resolveCachedEntry(item,m.start,m.index,{});}));}};
 }
-async function selectedWfsForExport(){
+async function selectedHkGeoTilesWfsForExport(){
   var snapshots=[];
   for(var entry of csdiState.selected){
-    var item=entry[1],features=[];
+    var item=entry[1],features=[],itemUrl;
+    try{itemUrl=new URL(item.url);}catch(error){continue;}
+    if(itemUrl.hostname!=='hkgeotiles.app'||itemUrl.pathname.replace(/\/+$/,'')!=='/wfs')continue;
     if(item.indexed){
       var starts=Array.from(new Set(Array.from(item.chunkOf.slice(0,item.indexed))));
       for(var offset=0;offset<starts.length;offset+=16){
         var pages=starts.slice(offset,offset+16),chunks=await loadChunksForPages(item,pages);
-        pages.forEach(function(start){
-          var raw=chunks.get(start);
-          if(!raw)throw new Error('Loaded WFS data unavailable for export: '+item.label);
-          raw.forEach(function(feature){features.push(feature);});
-        });
+        pages.forEach(function(start){var raw=chunks.get(start);if(!raw)throw new Error('Loaded WFS data unavailable for export: '+item.label);raw.forEach(function(feature){features.push(feature);});});
       }
     }else{
       var points=item.layer.getSource().getSource().getFeatures(),areas=item.areaLayer.getSource().getFeatures();
@@ -698,7 +696,7 @@ async function selectedWfsForExport(){
   }
   return snapshots;
 }
-export { selectedWfsForExport };
+export { selectedHkGeoTilesWfsForExport };
 
 function addCsdi(url,name,title,dataset,department){
   var key=url+'|'+name;if(csdiState.selected.has(key))return;

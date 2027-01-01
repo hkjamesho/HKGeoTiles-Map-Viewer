@@ -1,7 +1,7 @@
 import { t, onLanguageChange } from './i18n.js';
 import { map, baseLayers, groups, activeLandsdLabelMode, syncLandsdLabels, renderGroups } from './map.js';
 import { createStandaloneMapHtml } from './map-export-document.js?v=1.7.2';
-import { selectedWfsForExport } from './csdi.js?v=1.6.11';
+import { selectedHkGeoTilesWfsForExport } from './csdi.js?v=1.7.2';
 import { localGeojsonForExport } from './local-geojson.js?v=1.6.7';
 
 var baseHost=document.getElementById('map-export-basemaps');
@@ -66,7 +66,7 @@ async function downloadExport(){
   try{
     var config=exportConfig();
     if(!config){exportStatus.textContent=t('export-no-base');return;}
-    config.wfs=await selectedWfsForExport();config.localGeojson=localGeojsonForExport();
+    config.wfs=await selectedHkGeoTilesWfsForExport();config.localGeojson=localGeojsonForExport();
     var blob=new Blob([createStandaloneMapHtml(config)],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
     link.href=url;link.download='hkgeotiles-map.html';document.body.append(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);
     exportStatus.textContent=t('export-done');
