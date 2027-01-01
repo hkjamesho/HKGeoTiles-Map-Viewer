@@ -1,6 +1,8 @@
 import { t, onLanguageChange } from './i18n.js';
 import { map, baseLayers, groups, activeLandsdLabelMode, syncLandsdLabels, renderGroups } from './map.js';
-import { createStandaloneMapHtml } from './map-export-document.js?v=1.7.1';
+import { createStandaloneMapHtml } from './map-export-document.js?v=1.7.2';
+import { selectedWfsForExport } from './csdi.js?v=1.6.11';
+import { localGeojsonForExport } from './local-geojson.js?v=1.6.7';
 
 var baseHost=document.getElementById('map-export-basemaps');
 var overlayHost=document.getElementById('map-export-overlays');
@@ -59,12 +61,17 @@ function exportConfig(){
     groups:groups.map(function(group){return {name:group.name,layers:group.layers.filter(function(row){return !!row[5]&&row[5].getVisible();}).map(function(row){return {id:row[0],title:row[1],minZoom:row[2],maxZoom:row[3],opacity:row[5].getOpacity(),visible:true};})};}).filter(function(group){return group.layers.length;})
   };
 }
-function downloadExport(){
-  var config=exportConfig();
-  if(!config){exportStatus.textContent=t('export-no-base');return;}
-  var blob=new Blob([createStandaloneMapHtml(config)],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
-  link.href=url;link.download='hkgeotiles-map.html';document.body.append(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);
-  exportStatus.textContent=t('export-done');
+async function downloadExport(){
+  var button=document.getElementById('map-export-download');button.disabled=true;
+  try{
+    var config=exportConfig();
+    if(!config){exportStatus.textContent=t('export-no-base');return;}
+    config.wfs=await selectedWfsForExport();config.localGeojson=localGeojsonForExport();
+    var blob=new Blob([createStandaloneMapHtml(config)],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=url;link.download='hkgeotiles-map.html';document.body.append(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);
+    exportStatus.textContent=t('export-done');
+  }catch(error){exportStatus.textContent='Export failed: '+error.message;}
+  finally{button.disabled=false;}
 }
 document.getElementById('map-export-download').addEventListener('click',downloadExport);
 renderBaseChoices();renderOverlayChoices();

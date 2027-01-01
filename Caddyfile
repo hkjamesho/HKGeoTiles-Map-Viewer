@@ -1,17 +1,23 @@
 :3000 {
 	root * /srv
 
-	handle /proxy/hkgeotiles-wfs {
-		rewrite * /wfs
-		reverse_proxy https://hkgeotiles.app {
-			header_up Host hkgeotiles.app
-		}
+	@public_services {
+		path /wfs /wfs/* /wms /wms/* /wmts /wmts/* /xyz /xyz/* /tilejson /tilejson/* /status /status/* /service-status /service-status/*
 	}
 
-	handle_path /proxy/csdi-wfs/* {
-		reverse_proxy https://portal.csdi.gov.hk {
-			header_up Host portal.csdi.gov.hk
-		}
+	@public_preflight {
+		method OPTIONS
+		path /wfs /wfs/* /wms /wms/* /wmts /wmts/* /xyz /xyz/* /tilejson /tilejson/* /status /status/* /service-status /service-status/*
+	}
+
+	respond @public_preflight 204
+
+	header @public_services {
+		Access-Control-Allow-Origin "*"
+		Access-Control-Allow-Methods "GET, HEAD, OPTIONS"
+		Access-Control-Allow-Headers "Accept, Authorization, Content-Type, Origin, X-Requested-With"
+		Access-Control-Max-Age "86400"
+		Vary "Origin"
 	}
 
 	file_server

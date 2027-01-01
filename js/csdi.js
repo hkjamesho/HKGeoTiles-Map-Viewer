@@ -102,22 +102,6 @@ function wfsOutputFormat(url){
   }catch(e){}
   return 'application/json';
 }
-function wfsRequestUrl(url){
-  try{
-    var u=new URL(url),useProxy=location.protocol==='https:'||location.hostname.endsWith('.railway.app');
-    if(!useProxy)return url;
-    if(u.hostname==='hkgeotiles.app'&&u.pathname==='/wfs'){
-      var proxy=new URL('/proxy/hkgeotiles-wfs',location.origin);proxy.search=u.search;return proxy.toString();
-    }
-    if(u.hostname==='portal.csdi.gov.hk'&&u.pathname.startsWith('/server/rest/')){
-      var csdiProxy=new URL('/proxy/csdi-wfs'+u.pathname,location.origin);csdiProxy.search=u.search;return csdiProxy.toString();
-    }
-    if(isCsdiWfsUrl(url)){
-      var csdiWfsProxy=new URL('/proxy/csdi-wfs'+u.pathname,location.origin);csdiWfsProxy.search=u.search;return csdiWfsProxy.toString();
-    }
-  }catch(e){}
-  return url;
-}
 var csdiArcGisQueryCache=new Map();
 async function resolveCsdiArcGisQuery(url,typeName,signal){
   if(!isCsdiWfsUrl(url))return null;
@@ -127,13 +111,13 @@ async function resolveCsdiArcGisQuery(url,typeName,signal){
     try{
       var service=new URL(url),parts=typeName.split(':'),layerName=parts[parts.length-1].toLowerCase();
       service.pathname=service.pathname.replace('/server/services/','/server/rest/services/').replace(/\/WFSServer\/?$/i,'');service.search='f=pjson';service.hash='';
-      var response=await fetch(wfsRequestUrl(service.toString()),{signal:signal});if(!response.ok)throw new Error('ArcGIS metadata HTTP '+response.status);
+      var response=await fetch(service.toString(),{signal:signal});if(!response.ok)throw new Error('ArcGIS metadata HTTP '+response.status);
       var metadata=await response.json(),layers=Array.isArray(metadata.layers)?metadata.layers:[];
       var layer=layers.find(function(entry){return String(entry.name||'').toLowerCase()===layerName;});
       if(!layer||!Number.isInteger(layer.id))return null;
       var layerUrl=new URL(service.toString());layerUrl.search='';layerUrl.pathname+='/'+layer.id;
       var infoUrl=new URL(layerUrl.toString());infoUrl.search='f=pjson';
-      var infoResponse=await fetch(wfsRequestUrl(infoUrl.toString()),{signal:signal});if(!infoResponse.ok)throw new Error('ArcGIS layer HTTP '+infoResponse.status);
+      var infoResponse=await fetch(infoUrl.toString(),{signal:signal});if(!infoResponse.ok)throw new Error('ArcGIS layer HTTP '+infoResponse.status);
       var info=await infoResponse.json(),oidField=info.objectIdField||info.objectIdFieldName||'';
       if(!oidField&&Array.isArray(info.fields)){var oid=info.fields.find(function(field){return field&&field.type==='esriFieldTypeOID'&&field.name;});if(oid)oidField=oid.name;}
       return {url:layerUrl.toString()+'/query',oidField:oidField||'OBJECTID'};
@@ -165,7 +149,7 @@ function wfsPageUrl(item,startIndex,count,bbox){
 async function fetchDataPage(item,startIndex,count,signal,extent){
   if(item.arcgisQueryUrl&&item.transport!=='wfs'){
     try{
-      var data=await fetchWfsPage(wfsRequestUrl(arcGisPageUrl(item.arcgisQueryUrl,startIndex,count,item.oidField,extent)),signal);
+      var data=await fetchWfsPage(arcGisPageUrl(item.arcgisQueryUrl,startIndex,count,item.oidField,extent),signal);
       item.transport='arcgis';return data;
     }catch(err){
       if(err.name==='AbortError')throw err;
@@ -173,7 +157,7 @@ async function fetchDataPage(item,startIndex,count,signal,extent){
       console.warn('CSDI ArcGIS page unavailable; using WFS fallback:',err);item.arcgisQueryUrl=null;item.transport='wfs';if(!extent){item.total=null;item.countChecked=false;}
     }
   }
-  item.transport='wfs';return fetchWfsPage(wfsRequestUrl(wfsPageUrl(item,startIndex,count,extent?formatWfsBbox(extent):HK_WFS_BBOX)),signal);
+  item.transport='wfs';return fetchWfsPage(wfsPageUrl(item,startIndex,count,extent?formatWfsBbox(extent):HK_WFS_BBOX),signal);
 }
 // Cache each WFS batch (gzipped), its compact EPSG:3857 spatial index, and checkpoint in IndexedDB.
 // A cache expires 7 days after its first download, not after each access.
@@ -295,11 +279,11 @@ async function fetchWfsTotal(item,signal){
   try{
     if(item.arcgisQueryUrl){
       var countUrl=new URL(item.arcgisQueryUrl);countUrl.searchParams.set('where','1=1');applyArcGisEnvelope(countUrl,HK_EXTENT_3857);countUrl.searchParams.set('f','json');countUrl.searchParams.set('returnCountOnly','true');
-      var arcgisCount=await fetch(wfsRequestUrl(countUrl.toString()),{signal:controller.signal});if(!arcgisCount.ok)throw new Error('ArcGIS count HTTP '+arcgisCount.status);
+      var arcgisCount=await fetch(countUrl.toString(),{signal:controller.signal});if(!arcgisCount.ok)throw new Error('ArcGIS count HTTP '+arcgisCount.status);
       var arcgisTotal=readTotal(await arcgisCount.text());if(arcgisTotal!==null)return arcgisTotal;
     }
     var u=new URL(item.url),params={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,srsName:MAP_VIEW_CRS,bbox:HK_WFS_BBOX,resultType:'hits'};
-    Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});var res=await fetch(wfsRequestUrl(u.toString()),{signal:controller.signal});if(!res.ok)throw new Error('Count HTTP '+res.status);
+    Object.keys(params).forEach(function(k){u.searchParams.set(k,params[k]);});var res=await fetch(u.toString(),{signal:controller.signal});if(!res.ok)throw new Error('Count HTTP '+res.status);
     var total=readTotal(await res.text());if(total!==null)return total;
     throw new Error('WFS hit count missing');
   }catch(firstError){
@@ -307,7 +291,7 @@ async function fetchWfsTotal(item,signal){
     try{
       var sampleUrl=new URL(item.url),sampleParams={service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:item.name,srsName:MAP_VIEW_CRS,bbox:HK_WFS_BBOX,count:'1',resultType:'results',startIndex:'0'};
       Object.keys(sampleParams).forEach(function(k){sampleUrl.searchParams.set(k,sampleParams[k]);});
-      var sampleResponse=await fetch(wfsRequestUrl(sampleUrl.toString()),{signal:controller.signal});if(!sampleResponse.ok)throw new Error('Count fallback HTTP '+sampleResponse.status);
+      var sampleResponse=await fetch(sampleUrl.toString(),{signal:controller.signal});if(!sampleResponse.ok)throw new Error('Count fallback HTTP '+sampleResponse.status);
       var sampleTotal=readTotal(await sampleResponse.text());if(sampleTotal!==null)return sampleTotal;
     }catch(fallbackError){console.warn('WFS count unavailable:',fallbackError);}
     console.warn('WFS hit count unavailable, continuing by pages:',firstError);return null;
@@ -691,6 +675,31 @@ function inspectOverviewAt(item,coordinate,resolution){
   if(count>5)return {count:count};
   return {count:count,load:function(){return Promise.all(matches.map(function(m){return resolveCachedEntry(item,m.start,m.index,{});}));}};
 }
+async function selectedWfsForExport(){
+  var snapshots=[];
+  for(var entry of csdiState.selected){
+    var item=entry[1],features=[];
+    if(item.indexed){
+      var starts=Array.from(new Set(Array.from(item.chunkOf.slice(0,item.indexed))));
+      for(var offset=0;offset<starts.length;offset+=16){
+        var pages=starts.slice(offset,offset+16),chunks=await loadChunksForPages(item,pages);
+        pages.forEach(function(start){
+          var raw=chunks.get(start);
+          if(!raw)throw new Error('Loaded WFS data unavailable for export: '+item.label);
+          raw.forEach(function(feature){features.push(feature);});
+        });
+      }
+    }else{
+      var points=item.layer.getSource().getSource().getFeatures(),areas=item.areaLayer.getSource().getFeatures();
+      features=new ol.format.GeoJSON().writeFeaturesObject(points.concat(areas,item.pendingFeatures||[]),{featureProjection:'EPSG:3857',dataProjection:'EPSG:4326'}).features;
+    }
+    var style=item.departmentStyle;
+    snapshots.push({id:entry[0],title:item.label,url:item.url,name:item.name,visible:true,loaded:features.length,total:item.total,complete:item.complete&&item.mode!=='tiles',style:{color:style.color,fill:style.fill,shape:style.shape,lineDash:style.lineDash},data:{type:'FeatureCollection',features:features}});
+  }
+  return snapshots;
+}
+export { selectedWfsForExport };
+
 function addCsdi(url,name,title,dataset,department){
   var key=url+'|'+name;if(csdiState.selected.has(key))return;
   department=department||'Other data providers';
@@ -1134,7 +1143,7 @@ async function refreshHkGeoTilesWfsCatalog(){
   var button=document.getElementById('refresh-hkgeotiles-wfs');button.disabled=true;hkGeoTilesWfsSummary={key:'checking-wfs'};renderHkGeoTilesWfsCatalog();
   try{
     var u=new URL(HKGEOTILES_WFS_URL);u.searchParams.set('service','WFS');u.searchParams.set('version','2.0.0');u.searchParams.set('request','GetCapabilities');
-    var res=await fetchWithTimeout(wfsRequestUrl(u.toString()),{cache:'no-store'},30000);if(!res.ok)throw new Error('HTTP '+res.status);
+    var res=await fetchWithTimeout(u.toString(),{cache:'no-store'},30000);if(!res.ok)throw new Error('HTTP '+res.status);
     var xml=new DOMParser().parseFromString(await res.text(),'application/xml');if(xml.querySelector('parsererror'))throw new Error('Invalid XML');
     var featureList=Array.from(xml.getElementsByTagNameNS('*','FeatureTypeList'))[0],types=featureList?direct(featureList,'FeatureType'):[];
     var seen=new Set();hkGeoTilesWfsCatalog=types.map(function(node){return {name:localText(node,'Name'),title:localText(node,'Title')||localText(node,'Name')};}).filter(function(entry){if(!entry.name||seen.has(entry.name))return false;seen.add(entry.name);return true;}).sort(function(a,b){return a.title.localeCompare(b.title);});
@@ -1157,7 +1166,7 @@ async function expandDataset(url,dataset,department,container,button){
   button.disabled=true;button.textContent=t('loading-layers');
   try{
     var u=new URL(url);u.searchParams.set('service','WFS');u.searchParams.set('version','2.0.0');u.searchParams.set('request','GetCapabilities');
-    var res=await fetchWithTimeout(wfsRequestUrl(u.toString()),{},30000);if(!res.ok)throw new Error('HTTP '+res.status);
+    var res=await fetchWithTimeout(u.toString(),{},30000);if(!res.ok)throw new Error('HTTP '+res.status);
     var xml=new DOMParser().parseFromString(await res.text(),'application/xml');if(xml.querySelector('parsererror'))throw new Error('Invalid XML');
     var list=Array.from(xml.getElementsByTagNameNS('*','FeatureTypeList'))[0];
     var types=list?direct(list,'FeatureType'):[];container.textContent='';

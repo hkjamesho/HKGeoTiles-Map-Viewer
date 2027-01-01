@@ -162,3 +162,10 @@ async function restoreLocalFiles(){
 }
 onLanguageChange(function(){renderLocalRecords();localStatus.textContent=t(localStatusState.key,localStatusState.vars);});
 restoreLocalFiles();
+
+function localGeojsonForExport(){
+  return Array.from(localRecords.values()).map(function(record){
+    return saveRecordData(record,new ol.format.GeoJSON().writeFeaturesObject(record.source.getFeatures(),{featureProjection:'EPSG:3857',dataProjection:'EPSG:4326'}));
+  });
+}
+export { localGeojsonForExport };
