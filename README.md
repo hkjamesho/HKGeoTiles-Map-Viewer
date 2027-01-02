@@ -14,7 +14,7 @@ Explore Hong Kong on a map that combines historic survey maps, town plans, and a
    - The `Z` readout between `+` and `−` shows the current zoom level.
 2. Search for a Hong Kong place or enter WGS84, MGRS, HK1980, or HKGCode coordinates in the map search box. Use **My location** to mark a permitted device location without searching or moving the map. A live marker and accuracy show whether the device is on screen; **Show** pans to it only when you ask.
 3. Under **Base map**, choose a background: LandsD Basemap, LandsD Imagery, Esri World Topo, Esri World Imagery, or None (overlays only).
-4. Under **Overlays · hkgeotiles.app (WMTS)**, expand a group and check one or more historic maps or aerial photographs. Use global opacity, per-layer controls, ordering, and **All layers off**. Select **Refresh** to sync the available WMTS layers.
+4. Under **Overlays · hkgeotiles.app (WMTS)**, expand a group and check one or more historic maps or aerial photographs. Use global opacity, per-layer controls, ordering, and **All layers off**. Select **Refresh** to sync the available WMTS layers. Choose **Compare overlays** to select two layers and swipe a vertical divider across the map; drag the handle or use the arrow keys to move it.
 6. Use **Measure** for geodesic distance or area, **Bookmarks** for saved views, and **Share** to copy a URL containing the current extent, basemap, and overlays. Use **Fullscreen** in the title bar to zoom the viewer to the full screen; select it again, or press Escape, to leave.
 7. Use the **WFS** tab to browse the live HKGeoTiles WFS catalog. Select **Refresh** to update the catalog, then check a layer to load its features. Selected WFS layers show loading controls and use distinct colors and symbols.
    - Under **Local GeoJSON**, drop `.geojson` or `.json` files on the map, or use **Choose GeoJSON files** on mobile, tablet, or desktop. Saved files can be shown, hidden, zoomed to, downloaded, or deleted from the list.
@@ -29,6 +29,11 @@ Use **English / 中文** in the title bar to switch the interface language. The 
 On mobile and tablet, zoom `+` / `−` controls stay at the top-right. Location, measurement, bookmarks, and sharing are arranged in a touch-sized tool rail below them. Use the **Base maps**, **WMTS**, **WFS**, and **CSDI** bottom tabs to switch between layer controls.
 
 ## Release notes
+
+### v1.8.1
+
+- Add a two-layer overlay swipe comparison with a draggable, keyboard-accessible divider.
+- Add English and Traditional Chinese controls for selecting, swapping, starting, and exiting comparison.
 
 ### v1.8.0
 
