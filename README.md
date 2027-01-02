@@ -31,6 +31,10 @@ On mobile and tablet, zoom `+` / `−` controls stay at the top-right. Location,
 
 ## Release notes
 
+### v1.7.3
+
+- Group DTM, DSM, VOM, and INT WMTS layers in the DTM catalog.
+
 ### v1.7.2
 
 - Export all selected HKGeoTiles WFS layers as separate embedded vector layers; CSDI WFS remains excluded from standalone exports.
