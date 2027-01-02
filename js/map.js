@@ -333,6 +333,8 @@ if(compareHandle){
 
 // Keep the curated catalogue available offline, then append newly published
 // compatible layers by their unique WMTS identifiers.
+var systemLayerIds=new Set();
+groups.forEach(function(group){group.layers.forEach(function(row){systemLayerIds.add(row[0]);});});
 var status = document.getElementById('catalogue-status');
 var refresh = document.getElementById('refresh-layers');
 function renderCatalogueStatus(){
@@ -425,8 +427,11 @@ async function refreshCatalogue(){
       group.layers=group.layers.filter(function(row){
         var current=live.get(row[0]),layer=row[5];
         if(!current){
-          if(layer){map.removeLayer(layer);var index=overlayLayers.indexOf(layer);if(index>=0)overlayLayers.splice(index,1);}
-          known.delete(row[0]);removed++;return false;
+          if(!systemLayerIds.has(row[0])){
+            if(layer){map.removeLayer(layer);var index=overlayLayers.indexOf(layer);if(index>=0)overlayLayers.splice(index,1);}
+            known.delete(row[0]);removed++;return false;
+          }
+          return true;
         }
         var label=friendlyTitle(current.title),rangeChanged=row[2]!==current.minZ||row[3]!==current.maxZ;
         if(row[1]!==label||rangeChanged)updated++;
@@ -445,7 +450,8 @@ async function refreshCatalogue(){
     groups.forEach(function(group){
       if(group.name===elevationGroupName)return;
       group.layers=group.layers.filter(function(row){
-        if(classify(live.get(row[0]).title)!==elevationGroupName)return true;
+        var current=live.get(row[0]);
+        if(!current||classify(current.title)!==elevationGroupName)return true;
         dtmRows.push(row);return false;
       });
     });
