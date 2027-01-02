@@ -30,6 +30,10 @@ On mobile and tablet, zoom `+` / `−` controls stay at the top-right. Location,
 
 ## Release notes
 
+### v1.8.2
+
+- Align the overlay compare divider exactly with the map viewport and prevent the left overlay from covering the right side across the centre line.
+
 ### v1.8.1
 
 - Add a two-layer overlay swipe comparison with a draggable, keyboard-accessible divider.

@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="HK GeoTiles">
-<title>HK GeoTiles — CSDI WFS Map Viewer v1.8.1</title>
+<title>HK GeoTiles — CSDI WFS Map Viewer v1.8.2</title>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/hkgeotiles-icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -137,7 +137,7 @@
   .local-geojson-actions .csdi-btn{min-height:32px;padding:6px 8px}
   .local-remove{margin-left:auto;color:#b42318}
   #geojson-drop-overlay{position:absolute;inset:10px;z-index:70;display:grid;place-items:center;padding:24px;border:3px dashed var(--accent);border-radius:8px;background:color-mix(in srgb,var(--canvas) 88%,transparent);color:var(--accent);font-size:20px;font-weight:700;text-align:center;pointer-events:none;box-shadow:inset 0 0 0 1px var(--canvas)}
-  #map{flex:1;min-width:0}
+  #map{flex:1;min-width:0;position:relative}
   #panel-toggle{
     display:grid;position:absolute;top:50%;left:var(--panel-width);z-index:40;width:28px;height:48px;place-items:center;
     transform:translateY(-50%);border:1px solid var(--border);border-left:0;background:var(--canvas);
@@ -350,7 +350,7 @@
   <header>
     <img class="brand-logo" src="assets/Hkgeotiles-logo-preview_(1).png" alt="香港圖磚 original red seal logo" width="40" height="40">
     <div class="brand-copy">
-      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.8.1</span></h1>
+      <h1><span>HK GeoTiles</span><span class="brand-product"> + CSDI</span><span class="app-version">v1.8.2</span></h1>
       <p data-i18n="subtitle">Historic maps &amp; aerial photos of Hong Kong — hkgeotiles.app GeoServer WMTS over LandsD base maps</p>
     </div>
     <div class="header-controls">
@@ -472,12 +472,13 @@
         <span data-i18n="footer-base">Base maps &copy; Lands Department, HKSAR Government; Esri.</span>
       </p>
     </aside>
-    <div id="map"></div>
-    <div id="map-compare" aria-label="Overlay comparison" hidden>
+    <div id="map">
+      <div id="map-compare" aria-label="Overlay comparison" hidden>
       <span class="compare-label" data-compare-label="left"></span>
       <span class="compare-label" data-compare-label="right"></span>
       <div class="compare-divider">
         <div class="compare-handle" role="slider" tabindex="0" aria-label="Move comparison divider" aria-valuemin="8" aria-valuemax="92" aria-valuenow="50"></div>
+      </div>
       </div>
     </div>
     <div id="map-zoom-level" class="map-zoom-level" aria-label="Zoom level 11" title="Zoom level 11">Z 11</div>
@@ -580,6 +581,6 @@
 <script src="https://cdn.jsdelivr.net/npm/proj4@2.23.1/dist/proj4.js" integrity="sha384-w52ORsRFXqv0izs2YugQ9RUa3Fl356ip1SNnZK9QWpYxelnL1CM5VHysCWW2wvQZ" crossorigin="anonymous"></script>
 <script src="js/hkcoords.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mgrs@2.0.0/dist/mgrs.min.js" integrity="sha384-wfxqph3QmcjpMRUBghNCcBu34WRkMJlOb2RUJ+dKsRhGZykXluuPJclupj0XHqu/" crossorigin="anonymous"></script>
-<script type="module" src="js/main.js?v=1.8.1"></script>
+<script type="module" src="js/main.js?v=1.8.2"></script>
 </body>
 </html>
