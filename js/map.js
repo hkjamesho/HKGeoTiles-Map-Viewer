@@ -284,8 +284,9 @@ function renderCatalogueStatus(){
 }
 function direct(node, name){ return Array.from(node.children).filter(function(c){return c.localName === name;}); }
 function text(node, name){ var n = direct(node, name)[0]; return n ? n.textContent.trim() : ''; }
+var elevationGroupName='DTM / DSM / VOM / INV';
 function classify(title){
-  if (/(?:^|[-_])(?:DTM|DSM|VOM|INT)(?=[-_\d]|$)/i.test(title)) return 'DTM';
+  if (/(?:^|[-_])(?:DTM|DSM|VOM|INV|INT)(?=[-_\d]|$)/i.test(title)) return elevationGroupName;
   if (/^(?:WebP|PNG)-HIST-/i.test(title)) return 'Historic Survey Maps';
   if (/^(?:WebP|PNG)-UrbanTown-/i.test(title)) return 'Urban Town Plans';
   if (/^(?:WebP|PNG)-DOP1000-/i.test(title)) return 'Aerial Photos (DOP1000)';
@@ -381,15 +382,15 @@ async function refreshCatalogue(){
     });
     var dtmRows=[];
     groups.forEach(function(group){
-      if(group.name==='DTM')return;
+      if(group.name===elevationGroupName)return;
       group.layers=group.layers.filter(function(row){
-        if(classify(live.get(row[0]).title)!=='DTM')return true;
+        if(classify(live.get(row[0]).title)!==elevationGroupName)return true;
         dtmRows.push(row);return false;
       });
     });
     if(dtmRows.length){
-      var dtmGroup=groups.find(function(group){return group.name==='DTM';});
-      if(!dtmGroup){dtmGroup={name:'DTM',layers:[]};groups.push(dtmGroup);}
+      var dtmGroup=groups.find(function(group){return group.name===elevationGroupName;});
+      if(!dtmGroup){dtmGroup={name:elevationGroupName,layers:[]};groups.push(dtmGroup);}
       dtmGroup.layers.push.apply(dtmGroup.layers,dtmRows);
     }
     live.forEach(function(info,id){

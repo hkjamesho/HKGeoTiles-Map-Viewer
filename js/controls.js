@@ -81,7 +81,7 @@ document.getElementById('map-search-hide').addEventListener('click',function(){s
 onLanguageChange(function(){var key=document.body.classList.contains('map-controls-hidden')?'show-map-controls':'hide-map-controls';controlsToggle.title=t(key);controlsToggle.setAttribute('aria-label',controlsToggle.title);});
 
 // ---------- Layer panel tabs ----------
-var layerPanelButtons=Array.from(document.querySelectorAll('[data-panel]')),layerPanelNames=['base','wmts','wfs','csdi','export'],LAYER_PANEL_KEY='hkgeotiles-layer-panel';
+var layerPanelButtons=Array.from(document.querySelectorAll('[data-panel]')),layerPanelNames=['base','wmts','wfs','csdi'],LAYER_PANEL_KEY='hkgeotiles-layer-panel';
 function syncLayerPanelControls(){
   if(!layerPanelButtons)return;
   var selected=document.body.dataset.mobilePanel,desktopOpen=desktopMedia.matches&&!document.body.classList.contains('sidebar-collapsed'),mobileOpen=!desktopMedia.matches&&document.body.classList.contains('panel-open');

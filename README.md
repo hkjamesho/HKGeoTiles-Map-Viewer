@@ -15,7 +15,6 @@ Explore Hong Kong on a map that combines historic survey maps, town plans, and a
 2. Search for a Hong Kong place or enter WGS84, MGRS, HK1980, or HKGCode coordinates in the map search box. Use **My location** to mark a permitted device location without searching or moving the map. A live marker and accuracy show whether the device is on screen; **Show** pans to it only when you ask.
 3. Under **Base map**, choose a background: LandsD Basemap, LandsD Imagery, Esri World Topo, Esri World Imagery, or None (overlays only).
 4. Under **Overlays · hkgeotiles.app (WMTS)**, expand a group and check one or more historic maps or aerial photographs. Use global opacity, per-layer controls, ordering, and **All layers off**. Select **Refresh** to sync the available WMTS layers.
-5. Open **Export** to choose a basemap and overlay layers, then select **Export HTML** to download a standalone map file. It embeds selected HKGeoTiles WFS layers and local GeoJSON layers; CSDI WFS layers are excluded. Each embedded layer is separately visible in the exported layer controls, and GeoJSON or WFS features show their attributes in click popups matching the main map viewer. Its floating controls let viewers switch basemaps, toggle layers, and import more GeoJSON with drag/drop or **Choose GeoJSON files**. It preserves the current center and zoom, displays the current zoom level, and supports overzooming to level 23; internet access is needed to load map tiles and OpenLayers.
 6. Use **Measure** for geodesic distance or area, **Bookmarks** for saved views, and **Share** to copy a URL containing the current extent, basemap, and overlays. Use **Fullscreen** in the title bar to zoom the viewer to the full screen; select it again, or press Escape, to leave.
 7. Use the **WFS** tab to browse the live HKGeoTiles WFS catalog. Select **Refresh** to update the catalog, then check a layer to load its features. Selected WFS layers show loading controls and use distinct colors and symbols.
    - Under **Local GeoJSON**, drop `.geojson` or `.json` files on the map, or use **Choose GeoJSON files** on mobile, tablet, or desktop. Saved files can be shown, hidden, zoomed to, downloaded, or deleted from the list.
@@ -27,9 +26,13 @@ Explore Hong Kong on a map that combines historic survey maps, town plans, and a
 
 Use **English / 中文** in the title bar to switch the interface language. The choice is saved on this device.
 
-On mobile and tablet, zoom `+` / `−` controls stay at the top-right. Location, measurement, bookmarks, and sharing are arranged in a touch-sized tool rail below them. Use the **Base maps**, **WMTS**, **WFS**, **CSDI**, and **Export** bottom tabs to switch between layer controls.
+On mobile and tablet, zoom `+` / `−` controls stay at the top-right. Location, measurement, bookmarks, and sharing are arranged in a touch-sized tool rail below them. Use the **Base maps**, **WMTS**, **WFS**, and **CSDI** bottom tabs to switch between layer controls.
 
 ## Release notes
+
+### v1.8.0
+
+- Remove map export tab and standalone HTML export function.
 
 ### v1.7.3
 
@@ -37,9 +40,6 @@ On mobile and tablet, zoom `+` / `−` controls stay at the top-right. Location,
 
 ### v1.7.2
 
-- Export all selected HKGeoTiles WFS layers as separate embedded vector layers; CSDI WFS remains excluded from standalone exports.
-- Preserve the main viewer popup behavior for exported HKGeoTiles WFS and GeoJSON features, including points, lines, polygons, multi-geometries, and geometry collections.
-- Add separate controls and toggle support for exported WFS layers, alongside embedded and imported GeoJSON layers.
 - Request public WFS and CSDI data directly with CORS; remove the viewer's WFS/CSDI proxy routes while keeping admin routes excluded from public CORS.
 
 ## How it works
@@ -53,8 +53,6 @@ The OpenLayers map view, LandsD `/WGS84/` XYZ basemap and label tiles, HKGeoTile
 IndexedDB stores batches and their spatial indexes for up to seven days. Large layers use a canvas overview when zoomed out and display indexed features in the current view when zoomed in. If storage fails, loading pauses until you retry or continue without saving. **Download** still exports the whole layer, using a completed full-layer cache or requesting the data from the service. A partial map view is never used as a complete download.
 
 Local GeoJSON files are parsed in the browser as EPSG:4326 and displayed as interactive vector layers. Their raw GeoJSON, file name, size, and visibility state are stored in a separate IndexedDB database on the current device and restored when the viewer opens. No local file is uploaded. Files over 50 MB are rejected to avoid exhausting mobile browser storage.
-
-Exported HTML embeds selected HKGeoTiles WFS snapshots and uses its own IndexedDB database for GeoJSON imports and visibility, restoring saved files on reload. Its controls support zooming to, downloading, and deleting GeoJSON layers; deleted embedded layers stay removed on reload. Exported pages on the same browser origin share this storage. Persistence depends on browser permissions, particularly for HTML opened directly from disk or in private browsing; if storage is unavailable, imports remain visible for the current session with a warning. Files added after export are saved in that browser, not written back into the HTML file. The same 50 MB import limit applies.
 
 ## Run locally
 
