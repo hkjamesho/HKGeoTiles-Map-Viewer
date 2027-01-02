@@ -151,6 +151,9 @@ landsdLabelButtons.forEach(function(button){
 });
 
 var overlayLayers = [];
+var overlayCatalogueListeners=new Set();
+function onOverlayCatalogueChange(listener){overlayCatalogueListeners.add(listener);return function(){overlayCatalogueListeners.delete(listener);};}
+function notifyOverlayCatalogueChange(){overlayCatalogueListeners.forEach(function(listener){listener();});}
 function ownOpacityOf(layer){var v=Number(layer.get('ownOpacity'));return Number.isFinite(v)?v:1;}
 function overlayOpacity(layer){return Number(document.getElementById('opacity').value)/100*ownOpacityOf(layer);}
 function applyOverlayOpacity(layer){layer.setOpacity(overlayOpacity(layer));}
@@ -468,6 +471,7 @@ async function refreshCatalogue(){
     });
     groups=groups.filter(function(group){return group.layers.length;});
     renderGroups();
+    notifyOverlayCatalogueChange();
     catalogueSummary={key:'synced-layers',n:live.size,added:added,removed:removed,updated:updated};
     renderCatalogueStatus();
   } catch (err) {
@@ -495,4 +499,4 @@ onLanguageChange(function(){
 });
 
 export { map, hk80ToMap, direct, fetchWithTimeout, mapToHk80, baseLayers, overlayLayers, renderGroups,
-  setLandsdLabelMode, activeLandsdLabelMode, syncLandsdLabels, groups };
+  setLandsdLabelMode, activeLandsdLabelMode, syncLandsdLabels, onOverlayCatalogueChange, groups };

@@ -1,6 +1,6 @@
 import { t, onLanguageChange } from './i18n.js';
 import { map, hk80ToMap, fetchWithTimeout, baseLayers, overlayLayers, renderGroups,
-  setLandsdLabelMode, activeLandsdLabelMode, syncLandsdLabels } from './map.js';
+  setLandsdLabelMode, activeLandsdLabelMode, syncLandsdLabels, onOverlayCatalogueChange } from './map.js';
 import { coordinateDirection } from './coordinates.js';
 
 var measureState={key:'measure-prompt'},mapStatusState=null,locateFailed=false,placeSearchSeq=0;
@@ -164,7 +164,18 @@ async function copyShareLink(){
 document.getElementById('tool-share').addEventListener('click',copyShareLink);
 function restoreUrlState(){
   var params=new URL(location.href).searchParams,centre=(params.get('c')||'').split(',').map(Number);
-  if(centre.length===2&&centre.every(Number.isFinite)){applyMapState({center:centre,zoom:Number(params.get('z')),base:params.get('b'),labels:params.get('ml'),overlays:(params.get('l')||'').split('.').filter(Boolean)});}
+  if(centre.length===2&&centre.every(Number.isFinite)){
+    var state={center:centre,zoom:Number(params.get('z')),base:params.get('b'),labels:params.get('ml'),overlays:(params.get('l')||'').split('.').filter(Boolean)};
+    applyMapState(state);
+    var pendingOverlays=new Set(state.overlays.filter(function(id){return !overlayLayers.some(function(layer){return layer.get('overlayId')===id;});}));
+    if(pendingOverlays.size){
+      var unsubscribe=onOverlayCatalogueChange(function(){
+        overlayLayers.forEach(function(layer){if(pendingOverlays.delete(layer.get('overlayId')))layer.setVisible(true);});
+        renderGroups();
+        if(!pendingOverlays.size)unsubscribe();
+      });
+    }
+  }
 }
 restoreUrlState();
 

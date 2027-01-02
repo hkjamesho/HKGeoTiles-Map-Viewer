@@ -30,6 +30,10 @@ On mobile and tablet, zoom `+` / `−` controls stay at the top-right. Location,
 
 ## Release notes
 
+### v1.8.4
+
+- Restore selected basemaps and bundled or dynamically added WMTS overlays from share links.
+
 ### v1.8.3
 
 - Keep the bundled WMTS layers as a persistent system list while refreshing the live catalogue.
